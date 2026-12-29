@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Five Leagues Fantasy</title>
+<style>
+:root{color-scheme:light;--bg:#eef3ee;--fg:#10261c;--box:#fff}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c1d16;--fg:#e9f2ec;--box:#142a20}}
+body{margin:0 auto;max-width:600px;padding:12px 12px 80px;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif}
+button,select,input{font:inherit;color:var(--fg);background:var(--box);border:1px solid #7a9684;border-radius:6px;padding:7px 10px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--box);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;padding:14px 2px}.on{background:#ffc53d;color:#10261c}
+.pitch{background:repeating-linear-gradient(#1b7047 0 52px,#17633f 52px 104px);border:3px solid #fff8;border-radius:8px;padding:8px 2px}
+.line{display:flex;justify-content:space-evenly;margin:14px 0}
+.chip{width:19%;padding:5px 1px;background:var(--box);color:var(--fg);border:0;border-bottom:4px solid #ffc53d;border-radius:4px 14px 4px 4px;font-size:.72rem;overflow:hidden}
+.chip b{display:block;font-size:1.2rem}.chip.on{background:#ffc53d;color:#10261c}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #7a968455}
+small{opacity:.75}
+</style></head><body><main id="main">Loading…</main><nav id="nav"></nav>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// Paste your Supabase project URL and public anon key here (never the service_role key)
+const URL_='PASTE_URL',KEY='PASTE_ANON_KEY';
+const $=id=>document.getElementById(id),Q={G:2,D:5,M:5,F:3};
+let db,P={},me,tab='Team',squad=[],xi=[],form='4-3-3',sel=null,filter='F';
+const spent=()=>squad.reduce((s,i)=>s+P[i].price,0);
+const need=()=>{const [D,M,F]=form.split('-').map(Number);return{G:1,D,M,F}};
+function lineup(){const n=need();xi=Object.keys(n).flatMap(p=>squad.filter(i=>P[i].pos==p).sort((a,b)=>P[b].ovr-P[a].ovr).slice(0,n[p]))}
+async function init(){
+ if(URL_.startsWith('PASTE'))return $('main').textContent='Setup needed: run setup.sql in Supabase, then paste your project URL and anon key into index.html.';
+ db=supabase.createClient(URL_,KEY);
+ const {data:{session}}=await db.auth.getSession();
+ if(!session)return $('main').innerHTML='<h1>Five Leagues Fantasy</h1><p><input id="u" placeholder="Username" autocapitalize="off"></p><p><input id="p" type="password" placeholder="Password (6+)"></p><button onclick="auth(\'signInWithPassword\')">Log in</button> <button onclick="auth(\'signUp\')">Create account</button>';
+ const [a,b]=await Promise.all([db.from('players').select('*'),db.from('profiles').select('*').eq('id',session.user.id).single()]);
+ if(a.error||b.error)return $('main').textContent='Could not load. Check the setup and reload.';
+ a.data.forEach(p=>P[p.id]=p);me=b.data;squad=me.squad;xi=me.xi;form=me.formation;connect();draw()}
+async function auth(fn){const u=$('u').value.trim().toLowerCase();if(!/^[a-z0-9_]{3,16}$/.test(u))return alert('Username: 3–16 letters, numbers or _');
+ const {error}=await db.auth[fn]({email:u+'@flf-players.com',password:$('p').value});error?alert(error.message):init()}
+async function save(){const {error}=await db.rpc('save_team',{s:squad,x:xi,f:form});alert(error?error.message:'Team saved')}
+function tap(i){if(sel===null||sel===i)sel=sel===i?null:i;else{const a=xi.includes(sel),b=xi.includes(i);
+ if(a!=b&&P[sel].pos==P[i].pos){xi=xi.map(k=>k==sel?i:k==i?sel:k);sel=null}else sel=i}draw()}
+const chip=i=>`<button class="chip ${sel===i?'on':''}" onclick="tap(${i})"><b>${P[i].ovr}</b>${P[i].name}</button>`;
+function buy(i){const p=P[i];if(squad.includes(i))squad=squad.filter(k=>k!=i);
+ else if(squad.filter(k=>P[k].pos==p.pos).length>=Q[p.pos])return alert('That position is full. Sell someone first.');
+ else if(spent()+p.price>1000)return alert('Not enough budget.');else squad=[...squad,i];
+ sel=null;lineup();draw()}
+async function draw(){
+ $('nav').innerHTML=['Team','Transfers','1v1','Ranking'].map(t=>`<button class="${t==tab?'on':''}" onclick="tab='${t}';draw()">${t}</button>`).join('');
+ const at=tab,m=$('main');
+ if(at=='Team'){m.innerHTML=`<div class="row"><b>${me.username}</b><select aria-label="Formation" onchange="form=this.value;lineup();draw()">${['4-3-3','4-4-2','3-5-2','3-4-3','4-5-1','5-3-2','5-4-1'].map(f=>`<option ${f==form?'selected':''}>${f}</option>`).join('')}</select><button onclick="save()">Save team</button></div>
+ <div class="pitch">${['F','M','D','G'].map(p=>`<div class="line">${xi.filter(i=>P[i].pos==p).map(chip).join('')}</div>`).join('')}</div>
+ <h3>Substitutes</h3><div class="line">${squad.filter(i=>!xi.includes(i)).map(chip).join('')}</div>
+ <small>${squad.length<15?'Buy 15 players in Transfers first.':'Tap a starter, then a substitute in the same position to swap.'}</small>${sel!==null?`<p>${P[sel].name}, ${P[sel].club}. ${(P[sel].pos=='G'?['Reflexes','Handling','Passing','Position','Discipline','Fitness']:['Attack','Creativity','Passing','Defending','Discipline','Fitness']).map((l,j)=>l+' '+P[sel].a[j]).join(', ')}</p>`:''}`}
+ else if(at=='Transfers'){m.innerHTML=`<h3>${1000-spent()} points left, ${squad.length}/15 players</h3>${Object.keys(Q).map(p=>`<button class="${p==filter?'on':''}" onclick="filter='${p}';draw()">${{G:'GK',D:'DEF',M:'MID',F:'FWD'}[p]} ${squad.filter(i=>P[i].pos==p).length}/${Q[p]}</button> `).join('')}
+ ${Object.values(P).filter(p=>p.pos==filter).sort((a,b)=>b.ovr-a.ovr).map(p=>`<div class="row"><span><b>${p.ovr}</b> ${p.name}<br><small>${p.club}, costs ${p.price}</small></span><button onclick="buy(${p.id})">${squad.includes(p.id)?'Sell':'Buy'}</button></div>`).join('')}<p><button onclick="save()">Save team</button></p>`}
+ else if(at=='1v1'){m.innerHTML='<h3>Live match</h3><input id="q" placeholder="Search username"> <button onclick="find()">Search</button><div id="found"></div><div id="score"></div><div id="ctl"></div><div id="log"></div>';key=null;list();paint()}
+ else{const {data}=await db.from('profiles').select('username,points').order('points',{ascending:false}).limit(100);if(tab!=at)return;
+  m.innerHTML='<h3>Global leaderboard</h3>'+(data||[]).map((r,k)=>`<div class="row"><span>${k+1}. ${r.username}</span><b>${r.points}</b></div>`).join('')}}
+let lobby,online={},pending,S,timer,key,found=[];
+const send=(to,type,data)=>lobby.send({type:'broadcast',event:'msg',payload:{to,from:me.id,type,data}});
+const team=()=>({name:me.username,squad,xi});
+const valid=t=>t&&t.xi.length==11&&t.squad.every(i=>P[i]);
+const safe=t=>String(t).replace(/[<>&"]/g,'');
+function connect(){lobby=db.channel('lobby',{config:{presence:{key:me.id}}});
+ lobby.on('presence',{event:'sync'},()=>{online=lobby.presenceState();list();
+  if(S&&S.min<90&&S.ids.some(i=>i!=me.id&&!online[i])){clearInterval(timer);S.min=90;S.log.unshift('Match abandoned: your friend went offline.');paint()}})
+ .on('broadcast',{event:'msg'},({payload:m})=>{if(m.to!=me.id)return;const busy=S&&S.min<90;
+  if(m.type=='invite'&&!busy&&valid(m.data)&&valid(team())&&confirm(safe(m.data.name)+' challenges you. Play now?')){pending=m.from;S=null;tab='1v1';draw();send(m.from,'accept',team())}
+  if(m.type=='accept'&&!busy&&m.from==pending&&valid(m.data))kickoff(m.from,m.data);
+  if(m.type=='state'&&(m.from==pending||S&&S.ids[0]==m.from)){S=m.data;pending=null;paint()}
+  if(m.type=='sub'&&busy&&S.ids[1]==m.from)sub(1,...m.data)})
+ .subscribe(s=>{if(s=='SUBSCRIBED')lobby.track({at:Date.now()})})}
+async function find(){const q=$('q').value.toLowerCase().replace(/[^a-z0-9_]/g,'');const {data}=await db.from('profiles').select('id,username').ilike('username','%'+q+'%').neq('id',me.id).limit(8);found=data||[];list();if(!found.length)$('found').textContent='No player by that name.'}
+function list(){if($('found'))$('found').innerHTML=found.map(r=>`<div class="row">${r.username}${online[r.id]?`<button onclick="invite('${r.id}')">Challenge</button>`:'<small>offline</small>'}</div>`).join('')}
+function invite(id){if(!valid(team()))return alert('Build and save your team first.');if(S&&S.min<90)return;pending=id;send(id,'invite',team());alert('Challenge sent. Stay on this screen.')}
+function kickoff(id,o){const T=[team(),o];pending=null;
+ S={ids:[me.id,id],n:T.map(t=>safe(t.name)),on:T.map(t=>[...t.xi]),role:T.map(t=>t.xi.map(i=>P[i].pos)),bench:T.map(t=>t.squad.filter(i=>!t.xi.includes(i))),since:{},min:0,wait:0,sc:[0,0],log:[]};
+ tab='1v1';draw();clearInterval(timer);timer=setInterval(tick,1500)}
+const fresh=(t,i)=>Math.round(100*(1-Math.max(0,S.min-Math.max(45,S.since[t+'-'+i]||0))*(110-P[i].a[5])/4000));
+const push=()=>{send(S.ids[1],'state',S);paint()};
+function tick(){if(S.wait){S.wait--;return push()}
+ S.min++;const any=a=>a[Math.random()*a.length|0],pow=(t,i,k)=>P[i].a[k]*fresh(t,i)/100;
+ const part=(t,p)=>S.on[t].filter((_,j)=>S.role[t][j]==p),mid=t=>part(t,'M').reduce((v,i)=>v+pow(t,i,2),0)**2;
+ if(Math.random()<.25){const t=Math.random()<mid(0)/(mid(0)+mid(1))?0:1,o=1-t,r=Math.random();
+  const w=any(part(t,r<.65?'F':r<.92?'M':'D')),d=any(part(o,'D')),g=part(o,'G')[0],att=pow(t,w,0);
+  if(Math.random()*(att+pow(o,d,3)*part(o,'D').length/4)<att){
+   if(Math.random()<Math.max(.08,.3+(att-pow(o,g,0))/150)){S.sc[t]++;S.log.unshift(`${S.min}' GOAL ${P[w].name} (${S.n[t]})`)}else S.log.unshift(`${S.min}' ${P[g].name} denies ${P[w].name}`)}}
+ if(S.min==45){S.wait=20;S.log.unshift('Half time. 30 seconds to make changes.')}
+ if(S.min>=90){clearInterval(timer);S.log.unshift('Full time.')}
+ push()}
+function sub(t,out,inn){const j=S.on[t].indexOf(out),b=S.bench[t].indexOf(inn);
+ if(j<0||b<0||(P[inn].pos=='G')!=(S.role[t][j]=='G'))return;
+ S.on[t][j]=inn;S.bench[t].splice(b,1);S.since[t+'-'+inn]=S.min;S.log.unshift(`${S.min}' ${S.n[t]}: ${P[inn].name} on for ${P[out].name}`);push()}
+function change(){const t=S.ids.indexOf(me.id),out=+$('out').value,inn=+$('inn').value;
+ if((P[out].pos=='G')!=(P[inn].pos=='G'))return alert('A goalkeeper can only swap with a goalkeeper.');
+ t?send(S.ids[0],'sub',[out,inn]):sub(0,out,inn)}
+function paint(){if(tab!='1v1'||!S||!$('score'))return;const t=S.ids.indexOf(me.id);
+ $('score').innerHTML=`<h2>${safe(S.n[0])} ${+S.sc[0]} : ${+S.sc[1]} ${safe(S.n[1])}</h2><p>Minute ${+S.min}</p>`;
+ $('log').innerHTML=S.log.map(l=>`<div>${safe(l).replace(/&#39;/g,"'")}</div>`).join('');
+ const k=S.on[t]+'|'+S.bench[t]+'|'+Math.floor(S.min/10)+(S.min>=90);if(k==key)return;
+ const a=$('out')&&$('out').value,b=$('inn')&&$('inn').value;key=k;
+ const opt=(l,v)=>l.map(i=>`<option value="${i}" ${i==v?'selected':''}>${P[i].name} (${P[i].pos}, energy ${fresh(t,i)}%)</option>`).join('');
+ $('ctl').innerHTML=S.min<90&&S.bench[t].length?`<p>Off <select id="out">${opt(S.on[t],a)}</select></p><p>On <select id="inn">${opt(S.bench[t],b)}</select> <button onclick="change()">Substitute</button></p>`:''}
+init();
+</script></body></html>
