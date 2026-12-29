@@ -1,31 +1,64 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Five Leagues Fantasy</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Pixelify+Sans:wght@400;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light;--bg:#eef3ee;--fg:#10261c;--box:#fff}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c1d16;--fg:#e9f2ec;--box:#142a20}}
-body{margin:0 auto;max-width:600px;padding:12px 12px 80px;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif}
-button,select,input{font:inherit;color:var(--fg);background:var(--box);border:1px solid #7a9684;border-radius:6px;padding:7px 10px}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--box);padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;border:0;padding:14px 2px}.on{background:#ffc53d;color:#10261c}
-.pitch{background:repeating-linear-gradient(#1b7047 0 52px,#17633f 52px 104px);border:3px solid #fff8;border-radius:8px;padding:8px 2px}
-.line{display:flex;justify-content:space-evenly;margin:14px 0}
-.chip{width:19%;padding:5px 1px;background:var(--box);color:var(--fg);border:0;border-bottom:4px solid #ffc53d;border-radius:4px 14px 4px 4px;font-size:.72rem;overflow:hidden}
-.chip b{display:block;font-size:1.2rem}.chip.on{background:#ffc53d;color:#10261c}
-.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #7a968455}
-small{opacity:.75}
+:root{color-scheme:dark}
+body{margin:0 auto;max-width:600px;padding:12px 12px 90px;background:#0a0a0a;color:#f2f2f2;font:17px 'Pixelify Sans',monospace}
+h1,h2,h3{font-family:'Press Start 2P',monospace;line-height:1.6;text-transform:uppercase}h1{font-size:1.2rem}h2{font-size:.95rem;text-align:center}h3{font-size:.75rem}
+button,select,input{font:inherit;color:#f2f2f2;background:#1b1b1b;border:2px solid #777;border-radius:0;padding:8px 10px;max-width:100%}
+button{box-shadow:0 4px 0 #555;cursor:pointer;-webkit-tap-highlight-color:transparent}button:active{transform:translateY(4px);box-shadow:none}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#000;border-top:3px solid #fff;padding-bottom:env(safe-area-inset-bottom);z-index:2}
+nav button{flex:1;border:0;box-shadow:none;background:#000;padding:16px 2px}
+button.on,nav button.on{background:#fff;color:#000}
+.pitch{background:repeating-linear-gradient(#242424 0 48px,#1a1a1a 48px 96px);border:4px solid #ddd;padding:8px 2px}
+.line{display:flex;justify-content:space-evenly;margin:12px 0}
+.chip{width:19%;padding:4px 1px;background:linear-gradient(#fff,#aaa);color:#000;border:2px solid #fff;box-shadow:0 4px 0 #555;font-size:.72rem;overflow:hidden;animation:pop .25s steps(3)}
+.chip b{display:block;font:.7rem 'Press Start 2P'}.chip.on{background:#000;color:#fff}
+.av{width:36px;height:42px;shape-rendering:crispEdges;vertical-align:middle;background:#666}
+.big{border:4px double #fff;padding:12px;text-align:center}.big .av{width:96px;height:112px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-bottom:2px dashed #444}
+small{color:#aaa}
+#log div{border-left:4px solid #777;padding-left:8px;margin:6px 0}
+#fx{position:fixed;inset:0;margin:auto;width:min(92vw,520px);height:max-content;pointer-events:none;text-align:center;background:#000;border:4px solid #fff;z-index:3}
+#fx canvas{width:100%;image-rendering:pixelated;display:block}#fx h2{animation:pop .3s steps(2) infinite alternate}
+@keyframes pop{from{transform:scale(.85)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style></head><body><main id="main">Loading…</main><nav id="nav"></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
 <script>
-// Paste your Supabase project URL and public anon key here (never the service_role key)
-const URL_='https://ajwenlnnrjbqnqrrfxds.supabase.co',KEY='sb_publishable_Ju5zpAHq4-y0INLV0DExCw_ud65O4WG';
+// Supabase keys are read from config.js
+const {URL_='PASTE_URL',KEY='PASTE_ANON_KEY'}=window.CFG||{};
 const $=id=>document.getElementById(id),Q={G:2,D:5,M:5,F:3};
 let db,P={},me,tab='Team',squad=[],xi=[],form='4-3-3',sel=null,filter='F';
+let seen=0,ac;
+function avatar(name,pos){let n=0;for(const c of name)n=(n*31+c.charCodeAt(0))>>>0;
+ const skin=['#eee','#c4c4c4','#8f8f8f','#666'][n%4],hair=['#000','#222','#fff','#444'][(n>>3)%4],kit=pos=='G'?'#333':'#fff';
+ const r=(x,y,w,ht,f)=>`<rect x="${x}" y="${y}" width="${w}" height="${ht}" fill="${f}"/>`;
+ return `<svg class="av" viewBox="0 0 12 14" aria-hidden="true">${r(3,2,6,7,skin)}${[r(3,1,6,2,hair),r(2,1,8,3,hair)+r(2,4,1,3,hair),r(5,0,2,3,hair),r(3,1,6,1,hair)+r(3,7,6,2,hair)][(n>>6)%4]}${r(4,5,1,1,'#000')}${r(7,5,1,1,'#000')}${r(5,7,2,1,'#333')}${r(2,9,8,5,kit)}${r(5,9,2,1,skin)}${(n>>9)%2?r(4,10,1,4,'#888')+r(7,10,1,4,'#888'):r(2,11,8,1,'#888')}${pos=='G'?r(0,10,2,3,'#fff')+r(10,10,2,3,'#fff'):r(1,10,1,3,skin)+r(10,10,1,3,skin)}</svg>`}
+const buzz=p=>navigator.vibrate&&navigator.vibrate(p);
+function beep(f,d=.05){try{ac=ac||new AudioContext();ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=f;g.gain.value=.04;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+document.addEventListener('click',e=>{if(e.target.closest('button')){buzz(15);beep(440)}});
+function fx(line){const type=['GOAL','Full time','Half time','on for','denies','abandoned'].find(k=>line.includes(k));if(!type)return;
+ $('fx')&&$('fx').remove();const d=document.createElement('div');d.id='fx';
+ d.innerHTML=`<canvas width="64" height="40"></canvas><h2>${{GOAL:'GOAL!','Full time':'FULL TIME','Half time':'HALF TIME','on for':'SUB',denies:'SAVED!',abandoned:'ABANDONED'}[type]}</h2>`;document.body.append(d);
+ const c=d.firstChild.getContext('2d'),box=(x,y,w,ht,f='#fff')=>{c.fillStyle=f;c.fillRect(x|0,y|0,w,ht)},start=performance.now();
+ if(type=='GOAL'){buzz([80,40,80,40,250]);[523,659,784,1047].forEach((f,k)=>setTimeout(()=>beep(f,.15),k*130))}else{buzz(60);beep(type=='denies'?180:880,.2)}
+ const man=(x,y)=>{box(x+1,y,3,3,'#ccc');box(x,y+3,5,5);box(x,y+8,2,3,'#888');box(x+3,y+8,2,3,'#888')};
+ (function frame(now){const t=Math.min(1,(now-start)/900);box(0,0,64,40,'#000');
+  if(type=='GOAL'||type=='denies'){for(let x=8;x<=56;x+=4)box(x,6,1,22,'#444');for(let y=6;y<28;y+=4)box(8,y,49,1,'#444');box(7,4,51,2);box(7,4,2,26);box(56,4,2,26);
+   const goal=type=='GOAL';man(30+t*(goal?-16:14),18-t*7);box(30+t*17,36-t*(goal?26:22)+(!goal&&t==1?8:0),4,4)
+   if(goal&&t==1)for(let k=0;k<30;k++)box(Math.random()*64,Math.random()*40,1,1)}
+  else if(type=='on for'){man(4+t*26,8);man(54-t*26,24)}
+  else{man(29,14);box(36+Math.sin(now/120)*3,22-Math.abs(Math.sin(now/150))*8,4,4)}
+  if(d.isConnected)requestAnimationFrame(frame)})(start);
+ setTimeout(()=>d.remove(),1900)}
 const spent=()=>squad.reduce((s,i)=>s+P[i].price,0);
 const need=()=>{const [D,M,F]=form.split('-').map(Number);return{G:1,D,M,F}};
 function lineup(){const n=need();xi=Object.keys(n).flatMap(p=>squad.filter(i=>P[i].pos==p).sort((a,b)=>P[b].ovr-P[a].ovr).slice(0,n[p]))}
 async function init(){
- if(URL_.startsWith('PASTE'))return $('main').textContent='Setup needed: run setup.sql in Supabase, then paste your project URL and anon key into index.html.';
+ if(URL_.startsWith('PASTE'))return $('main').textContent='Setup needed: run setup.sql in Supabase, then paste your project URL and anon key into config.js.';
  db=supabase.createClient(URL_,KEY);
  const {data:{session}}=await db.auth.getSession();
  if(!session)return $('main').innerHTML='<h1>Five Leagues Fantasy</h1><p><input id="u" placeholder="Username" autocapitalize="off"></p><p><input id="p" type="password" placeholder="Password (6+)"></p><button onclick="auth(\'signInWithPassword\')">Log in</button> <button onclick="auth(\'signUp\')">Create account</button>';
@@ -37,7 +70,7 @@ async function auth(fn){const u=$('u').value.trim().toLowerCase();if(!/^[a-z0-9_
 async function save(){const {error}=await db.rpc('save_team',{s:squad,x:xi,f:form});alert(error?error.message:'Team saved')}
 function tap(i){if(sel===null||sel===i)sel=sel===i?null:i;else{const a=xi.includes(sel),b=xi.includes(i);
  if(a!=b&&P[sel].pos==P[i].pos){xi=xi.map(k=>k==sel?i:k==i?sel:k);sel=null}else sel=i}draw()}
-const chip=i=>`<button class="chip ${sel===i?'on':''}" onclick="tap(${i})"><b>${P[i].ovr}</b>${P[i].name}</button>`;
+const chip=i=>`<button class="chip ${sel===i?'on':''}" onclick="tap(${i})">${avatar(P[i].name,P[i].pos)}<b>${P[i].ovr}</b>${P[i].name}</button>`;
 function buy(i){const p=P[i];if(squad.includes(i))squad=squad.filter(k=>k!=i);
  else if(squad.filter(k=>P[k].pos==p.pos).length>=Q[p.pos])return alert('That position is full. Sell someone first.');
  else if(spent()+p.price>1000)return alert('Not enough budget.');else squad=[...squad,i];
@@ -48,10 +81,10 @@ async function draw(){
  if(at=='Team'){m.innerHTML=`<div class="row"><b>${me.username}</b><select aria-label="Formation" onchange="form=this.value;lineup();draw()">${['4-3-3','4-4-2','3-5-2','3-4-3','4-5-1','5-3-2','5-4-1'].map(f=>`<option ${f==form?'selected':''}>${f}</option>`).join('')}</select><button onclick="save()">Save team</button></div>
  <div class="pitch">${['F','M','D','G'].map(p=>`<div class="line">${xi.filter(i=>P[i].pos==p).map(chip).join('')}</div>`).join('')}</div>
  <h3>Substitutes</h3><div class="line">${squad.filter(i=>!xi.includes(i)).map(chip).join('')}</div>
- <small>${squad.length<15?'Buy 15 players in Transfers first.':'Tap a starter, then a substitute in the same position to swap.'}</small>${sel!==null?`<p>${P[sel].name}, ${P[sel].club}. ${(P[sel].pos=='G'?['Reflexes','Handling','Passing','Position','Discipline','Fitness']:['Attack','Creativity','Passing','Defending','Discipline','Fitness']).map((l,j)=>l+' '+P[sel].a[j]).join(', ')}</p>`:''}`}
+ <small>${squad.length<15?'Buy 15 players in Transfers first.':'Tap a starter, then a substitute in the same position to swap.'}</small>${sel!==null?`<p class="big">${avatar(P[sel].name,P[sel].pos)}<br>${P[sel].name}, ${P[sel].club}. ${(P[sel].pos=='G'?['Reflexes','Handling','Passing','Position','Discipline','Fitness']:['Attack','Creativity','Passing','Defending','Discipline','Fitness']).map((l,j)=>l+' '+P[sel].a[j]).join(', ')}</p>`:''}`}
  else if(at=='Transfers'){m.innerHTML=`<h3>${1000-spent()} points left, ${squad.length}/15 players</h3>${Object.keys(Q).map(p=>`<button class="${p==filter?'on':''}" onclick="filter='${p}';draw()">${{G:'GK',D:'DEF',M:'MID',F:'FWD'}[p]} ${squad.filter(i=>P[i].pos==p).length}/${Q[p]}</button> `).join('')}
- ${Object.values(P).filter(p=>p.pos==filter).sort((a,b)=>b.ovr-a.ovr).map(p=>`<div class="row"><span><b>${p.ovr}</b> ${p.name}<br><small>${p.club}, costs ${p.price}</small></span><button onclick="buy(${p.id})">${squad.includes(p.id)?'Sell':'Buy'}</button></div>`).join('')}<p><button onclick="save()">Save team</button></p>`}
- else if(at=='1v1'){m.innerHTML='<h3>Live match</h3><input id="q" placeholder="Search username"> <button onclick="find()">Search</button><div id="found"></div><div id="score"></div><div id="ctl"></div><div id="log"></div>';key=null;list();paint()}
+ ${Object.values(P).filter(p=>p.pos==filter).sort((a,b)=>b.ovr-a.ovr).map(p=>`<div class="row"><span>${avatar(p.name,p.pos)}</span><span style="flex:1"><b>${p.ovr}</b> ${p.name}<br><small>${p.club}, costs ${p.price}</small></span><button onclick="buy(${p.id})">${squad.includes(p.id)?'Sell':'Buy'}</button></div>`).join('')}<p><button onclick="save()">Save team</button></p>`}
+ else if(at=='1v1'){m.innerHTML='<h3>Live match</h3><input id="q" placeholder="Search username"> <button onclick="find()">Search</button><div id="found"></div><div id="score"></div><div id="ctl"></div><div id="log"></div>';key=null;seen=S?S.log.length:0;list();paint()}
  else{const {data}=await db.from('profiles').select('username,points').order('points',{ascending:false}).limit(100);if(tab!=at)return;
   m.innerHTML='<h3>Global leaderboard</h3>'+(data||[]).map((r,k)=>`<div class="row"><span>${k+1}. ${r.username}</span><b>${r.points}</b></div>`).join('')}}
 let lobby,online={},pending,S,timer,key,found=[];
@@ -95,6 +128,7 @@ function change(){const t=S.ids.indexOf(me.id),out=+$('out').value,inn=+$('inn')
 function paint(){if(tab!='1v1'||!S||!$('score'))return;const t=S.ids.indexOf(me.id);
  $('score').innerHTML=`<h2>${safe(S.n[0])} ${+S.sc[0]} : ${+S.sc[1]} ${safe(S.n[1])}</h2><p>Minute ${+S.min}</p>`;
  $('log').innerHTML=S.log.map(l=>`<div>${safe(l).replace(/&#39;/g,"'")}</div>`).join('');
+ if(S.log.length>seen){const fresh_=S.log.slice(0,S.log.length-seen);fx(fresh_.find(l=>l.includes('GOAL'))||fresh_[0]);seen=S.log.length}
  const k=S.on[t]+'|'+S.bench[t]+'|'+Math.floor(S.min/10)+(S.min>=90);if(k==key)return;
  const a=$('out')&&$('out').value,b=$('inn')&&$('inn').value;key=k;
  const opt=(l,v)=>l.map(i=>`<option value="${i}" ${i==v?'selected':''}>${P[i].name} (${P[i].pos}, energy ${fresh(t,i)}%)</option>`).join('');
