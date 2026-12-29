@@ -23,6 +23,20 @@ small{color:#aaa}
 #fx{position:fixed;inset:0;margin:auto;width:min(92vw,520px);height:max-content;pointer-events:none;text-align:center;background:#000;border:4px solid #fff;z-index:3}
 #fx canvas{width:100%;image-rendering:pixelated;display:block}#fx h2{animation:pop .3s steps(2) infinite alternate}
 @keyframes pop{from{transform:scale(.85)}}
+body{background:radial-gradient(circle at top,#1d2b64,#070a18 70%) fixed}
+h1,h2,h3{color:#ffd54a;text-shadow:3px 3px 0 #b3245d}
+button.on,nav button.on{background:#ffd54a;color:#111}nav{border-color:#ffd54a}
+.pitch{background:repeating-linear-gradient(#22944f 0 48px,#1b7d42 48px 96px);box-shadow:0 0 24px #22944f88}
+.line{margin:26px 0 12px}
+.chip{position:relative;overflow:visible;padding:14px 1px 5px;color:#fff;border-radius:8px 8px 16px 16px;text-shadow:1px 1px #000;animation:none}
+.G{background:linear-gradient(#e08a00,#6b3b00)}.D{background:linear-gradient(#2477e8,#0d2f70)}.M{background:linear-gradient(#8a45e0,#351466)}.F{background:linear-gradient(#e8344e,#6e0b1c)}
+.chip.on{background:#fff;color:#111;text-shadow:none;transform:translateY(-6px)}
+.rt{position:absolute;top:-14px;left:50%;transform:translateX(-50%);font:.65rem 'Press Start 2P';padding:5px 4px;border:2px solid #fff;text-shadow:none;color:#111}
+.gold{background:linear-gradient(110deg,#e8a900 35%,#fff6b0 50%,#e8a900 65%) 0/300%;animation:shine 2.5s linear infinite}.silver{background:#cfd8e3}.bronze{background:#d99560}
+.buy{display:inline-block;position:relative;margin-top:12px}.buy .av{width:44px;height:52px}
+.enter .chip,.enter .row{animation:rise .35s backwards}.enter .line:nth-child(2) .chip{animation-delay:.08s}.enter .line:nth-child(3) .chip{animation-delay:.16s}.enter .line:nth-child(4) .chip{animation-delay:.24s}
+#score h2{animation:pop .4s}#fx{box-shadow:0 0 40px #ffd54a}#fx.GOAL{animation:shake .4s 3 .8s}
+@keyframes shine{to{background-position:-300% 0}}@keyframes rise{from{opacity:0;transform:translateY(18px)}}@keyframes shake{25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style></head><body><main id="main">Loading…</main><nav id="nav"></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -32,9 +46,11 @@ small{color:#aaa}
 const {URL_='PASTE_URL',KEY='PASTE_ANON_KEY'}=window.CFG||{};
 const $=id=>document.getElementById(id),Q={G:2,D:5,M:5,F:3};
 let db,P={},me,tab='Team',squad=[],xi=[],form='4-3-3',sel=null,filter='F';
-let seen=0,ac;
+let seen=0,ac,lastTab;
+const KIT={Arsenal:'#e31b23','Man City':'#6cabdd','Real Madrid':'#fff',Barcelona:'#a50044','Atlético':'#cb3524',Milan:'#d0021b',Bayern:'#dc052d',Dortmund:'#fde100',Roma:'#8e1f2f',Liverpool:'#c8102e','Man United':'#da291c',Chelsea:'#034694',PSG:'#1b3a70',Inter:'#0068a8',Juventus:'#ddd',Napoli:'#12a0d7'};
+const tier=o=>o>=87?'gold':o>=82?'silver':'bronze';
 function avatar(name,pos){let n=0;for(const c of name)n=(n*31+c.charCodeAt(0))>>>0;
- const skin=['#eee','#c4c4c4','#8f8f8f','#666'][n%4],hair=['#000','#222','#fff','#444'][(n>>3)%4],kit=pos=='G'?'#333':'#fff';
+ const skin=['#ffd9b3','#eab38a','#b97a50','#7a4a2e'][n%4],hair=['#1a1208','#4a2b12','#e8c15a','#a5461f'][(n>>3)%4],kit=pos=='G'?'#ffb000':KIT[Object.values(P).find(p=>p.name==name).club]||'#fff';
  const r=(x,y,w,ht,f)=>`<rect x="${x}" y="${y}" width="${w}" height="${ht}" fill="${f}"/>`;
  return `<svg class="av" viewBox="0 0 12 14" aria-hidden="true">${r(3,2,6,7,skin)}${[r(3,1,6,2,hair),r(2,1,8,3,hair)+r(2,4,1,3,hair),r(5,0,2,3,hair),r(3,1,6,1,hair)+r(3,7,6,2,hair)][(n>>6)%4]}${r(4,5,1,1,'#000')}${r(7,5,1,1,'#000')}${r(5,7,2,1,'#333')}${r(2,9,8,5,kit)}${r(5,9,2,1,skin)}${(n>>9)%2?r(4,10,1,4,'#888')+r(7,10,1,4,'#888'):r(2,11,8,1,'#888')}${pos=='G'?r(0,10,2,3,'#fff')+r(10,10,2,3,'#fff'):r(1,10,1,3,skin)+r(10,10,1,3,skin)}</svg>`}
 const buzz=p=>navigator.vibrate&&navigator.vibrate(p);
@@ -43,17 +59,20 @@ document.addEventListener('click',e=>{if(e.target.closest('button')){buzz(15);be
 function fx(line){const type=['GOAL','Full time','Half time','on for','denies','abandoned'].find(k=>line.includes(k));if(!type)return;
  $('fx')&&$('fx').remove();const d=document.createElement('div');d.id='fx';
  d.innerHTML=`<canvas width="64" height="40"></canvas><h2>${{GOAL:'GOAL!','Full time':'FULL TIME','Half time':'HALF TIME','on for':'SUB',denies:'SAVED!',abandoned:'ABANDONED'}[type]}</h2>`;document.body.append(d);
- const c=d.firstChild.getContext('2d'),box=(x,y,w,ht,f='#fff')=>{c.fillStyle=f;c.fillRect(x|0,y|0,w,ht)},start=performance.now();
+ d.className=type;const c=d.firstChild.getContext('2d'),box=(x,y,w,ht,f='#fff')=>{c.fillStyle=f;c.fillRect(x|0,y|0,w,ht)},start=performance.now();
  if(type=='GOAL'){buzz([80,40,80,40,250]);[523,659,784,1047].forEach((f,k)=>setTimeout(()=>beep(f,.15),k*130))}else{buzz(60);beep(type=='denies'?180:880,.2)}
- const man=(x,y)=>{box(x+1,y,3,3,'#ccc');box(x,y+3,5,5);box(x,y+8,2,3,'#888');box(x+3,y+8,2,3,'#888')};
- (function frame(now){const t=Math.min(1,(now-start)/900);box(0,0,64,40,'#000');
-  if(type=='GOAL'||type=='denies'){for(let x=8;x<=56;x+=4)box(x,6,1,22,'#444');for(let y=6;y<28;y+=4)box(8,y,49,1,'#444');box(7,4,51,2);box(7,4,2,26);box(56,4,2,26);
-   const goal=type=='GOAL';man(30+t*(goal?-16:14),18-t*7);box(30+t*17,36-t*(goal?26:22)+(!goal&&t==1?8:0),4,4)
-   if(goal&&t==1)for(let k=0;k<30;k++)box(Math.random()*64,Math.random()*40,1,1)}
-  else if(type=='on for'){man(4+t*26,8);man(54-t*26,24)}
-  else{man(29,14);box(36+Math.sin(now/120)*3,22-Math.abs(Math.sin(now/150))*8,4,4)}
+ const man=(x,y,k)=>{box(x+1,y,3,3,'#eab38a');box(x,y+3,5,5,k);box(x,y+8,2,3);box(x+3,y+8,2,3)};
+ const bits=Array.from({length:60},()=>[Math.random()*64,-Math.random()*40,['#ffd54a','#e8344e','#2477e8','#fff'][Math.random()*4|0]]);
+ (function frame(now){const t=Math.max(0,Math.min(1,(now-start)/900)),goal=type=='GOAL';
+  for(let y=0;y<40;y+=5)box(0,y,64,5,y%10?'#1b7d42':'#22944f');box(0,0,64,5,'#111');for(let x=0;x<64;x+=3)box(x,1+(x+(now/200|0))%2,2,2,['#e8344e','#ffd54a','#2477e8'][x%9/3]);
+  if(goal||type=='denies'){for(let x=8;x<=56;x+=4)box(x,8,1,20,'#9fc');for(let y=8;y<28;y+=4)box(8,y,49,1,'#9fc');box(7,6,51,2);box(7,6,2,24);box(56,6,2,24);
+   man(30+t*(goal?-16:14),18-t*7,'#ffb000');
+   for(let q=3;q>=0;q--){const u=Math.max(0,t-q*.07);box(30+u*17,36-u*(goal?26:22)+(!goal&&u==1?8:0),4,4,q?'#cfe':'#fff')}
+   if(goal&&t==1)for(const b of bits){b[1]+=.7;box(b[0],b[1],2,2,b[2])}}
+  else if(type=='on for'){man(4+t*26,10,'#3f6');man(54-t*26,24,'#e8344e')}
+  else{man(29,16,'#ffd54a');box(36+Math.sin(now/120)*3,24-Math.abs(Math.sin(now/150))*9,4,4)}
   if(d.isConnected)requestAnimationFrame(frame)})(start);
- setTimeout(()=>d.remove(),1900)}
+ setTimeout(()=>d.remove(),2400)}
 const spent=()=>squad.reduce((s,i)=>s+P[i].price,0);
 const need=()=>{const [D,M,F]=form.split('-').map(Number);return{G:1,D,M,F}};
 function lineup(){const n=need();xi=Object.keys(n).flatMap(p=>squad.filter(i=>P[i].pos==p).sort((a,b)=>P[b].ovr-P[a].ovr).slice(0,n[p]))}
@@ -70,20 +89,20 @@ async function auth(fn){const u=$('u').value.trim().toLowerCase();if(!/^[a-z0-9_
 async function save(){const {error}=await db.rpc('save_team',{s:squad,x:xi,f:form});alert(error?error.message:'Team saved')}
 function tap(i){if(sel===null||sel===i)sel=sel===i?null:i;else{const a=xi.includes(sel),b=xi.includes(i);
  if(a!=b&&P[sel].pos==P[i].pos){xi=xi.map(k=>k==sel?i:k==i?sel:k);sel=null}else sel=i}draw()}
-const chip=i=>`<button class="chip ${sel===i?'on':''}" onclick="tap(${i})">${avatar(P[i].name,P[i].pos)}<b>${P[i].ovr}</b>${P[i].name}</button>`;
+const chip=i=>`<button class="chip ${P[i].pos} ${sel===i?'on':''}" onclick="tap(${i})"><span class="rt ${tier(P[i].ovr)}">${P[i].ovr}</span>${avatar(P[i].name,P[i].pos)}<br>${P[i].name}</button>`;
 function buy(i){const p=P[i];if(squad.includes(i))squad=squad.filter(k=>k!=i);
  else if(squad.filter(k=>P[k].pos==p.pos).length>=Q[p.pos])return alert('That position is full. Sell someone first.');
  else if(spent()+p.price>1000)return alert('Not enough budget.');else squad=[...squad,i];
  sel=null;lineup();draw()}
 async function draw(){
  $('nav').innerHTML=['Team','Transfers','1v1','Ranking'].map(t=>`<button class="${t==tab?'on':''}" onclick="tab='${t}';draw()">${t}</button>`).join('');
- const at=tab,m=$('main');
+ const at=tab,m=$('main');m.classList.toggle('enter',at!=lastTab);lastTab=at;
  if(at=='Team'){m.innerHTML=`<div class="row"><b>${me.username}</b><select aria-label="Formation" onchange="form=this.value;lineup();draw()">${['4-3-3','4-4-2','3-5-2','3-4-3','4-5-1','5-3-2','5-4-1'].map(f=>`<option ${f==form?'selected':''}>${f}</option>`).join('')}</select><button onclick="save()">Save team</button></div>
  <div class="pitch">${['F','M','D','G'].map(p=>`<div class="line">${xi.filter(i=>P[i].pos==p).map(chip).join('')}</div>`).join('')}</div>
  <h3>Substitutes</h3><div class="line">${squad.filter(i=>!xi.includes(i)).map(chip).join('')}</div>
- <small>${squad.length<15?'Buy 15 players in Transfers first.':'Tap a starter, then a substitute in the same position to swap.'}</small>${sel!==null?`<p class="big">${avatar(P[sel].name,P[sel].pos)}<br>${P[sel].name}, ${P[sel].club}. ${(P[sel].pos=='G'?['Reflexes','Handling','Passing','Position','Discipline','Fitness']:['Attack','Creativity','Passing','Defending','Discipline','Fitness']).map((l,j)=>l+' '+P[sel].a[j]).join(', ')}</p>`:''}`}
+ <small>${squad.length<15?'Buy 15 players in Transfers first.':'Tap a starter, then a substitute in the same position to swap.'}</small>${sel!==null?`<p class="big ${P[sel].pos}"><span style="font:1.4rem 'Press Start 2P'">${P[sel].ovr}</span><br>${avatar(P[sel].name,P[sel].pos)}<br>${P[sel].name}, ${P[sel].club}. ${(P[sel].pos=='G'?['Reflexes','Handling','Passing','Position','Discipline','Fitness']:['Attack','Creativity','Passing','Defending','Discipline','Fitness']).map((l,j)=>l+' '+P[sel].a[j]).join(', ')}</p>`:''}`}
  else if(at=='Transfers'){m.innerHTML=`<h3>${1000-spent()} points left, ${squad.length}/15 players</h3>${Object.keys(Q).map(p=>`<button class="${p==filter?'on':''}" onclick="filter='${p}';draw()">${{G:'GK',D:'DEF',M:'MID',F:'FWD'}[p]} ${squad.filter(i=>P[i].pos==p).length}/${Q[p]}</button> `).join('')}
- ${Object.values(P).filter(p=>p.pos==filter).sort((a,b)=>b.ovr-a.ovr).map(p=>`<div class="row"><span>${avatar(p.name,p.pos)}</span><span style="flex:1"><b>${p.ovr}</b> ${p.name}<br><small>${p.club}, costs ${p.price}</small></span><button onclick="buy(${p.id})">${squad.includes(p.id)?'Sell':'Buy'}</button></div>`).join('')}<p><button onclick="save()">Save team</button></p>`}
+ ${Object.values(P).filter(p=>p.pos==filter).sort((a,b)=>b.ovr-a.ovr).map(p=>`<div class="row"><span class="buy"><span class="rt ${tier(p.ovr)}">${p.ovr}</span>${avatar(p.name,p.pos)}</span><span style="flex:1">${p.name}<br><small>${p.club}, costs ${p.price}</small></span><button onclick="buy(${p.id})">${squad.includes(p.id)?'Sell':'Buy'}</button></div>`).join('')}<p><button onclick="save()">Save team</button></p>`}
  else if(at=='1v1'){m.innerHTML='<h3>Live match</h3><input id="q" placeholder="Search username"> <button onclick="find()">Search</button><div id="found"></div><div id="score"></div><div id="ctl"></div><div id="log"></div>';key=null;seen=S?S.log.length:0;list();paint()}
  else{const {data}=await db.from('profiles').select('username,points').order('points',{ascending:false}).limit(100);if(tab!=at)return;
   m.innerHTML='<h3>Global leaderboard</h3>'+(data||[]).map((r,k)=>`<div class="row"><span>${k+1}. ${r.username}</span><b>${r.points}</b></div>`).join('')}}
