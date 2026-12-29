@@ -63,7 +63,7 @@ async function init(){
  const {data:{session}}=await db.auth.getSession();
  if(!session)return $('main').innerHTML='<h1>Five Leagues Fantasy</h1><p><input id="u" placeholder="Username" autocapitalize="off"></p><p><input id="p" type="password" placeholder="Password (6+)"></p><button onclick="auth(\'signInWithPassword\')">Log in</button> <button onclick="auth(\'signUp\')">Create account</button>';
  const [a,b]=await Promise.all([db.from('players').select('*'),db.from('profiles').select('*').eq('id',session.user.id).single()]);
- if(a.error||b.error)return $('main').textContent='Could not load. Check the setup and reload.';
+ if(a.error||b.error){const e=a.error||b.error;$('main').textContent='Could not load: '+(e.code||'')+' '+e.message+' (server: '+URL_+') ';const o=document.createElement('button');o.textContent='Log out and retry';o.onclick=async()=>{await db.auth.signOut({scope:'local'});location.reload()};$('main').append(o);return}
  a.data.forEach(p=>P[p.id]=p);me=b.data;squad=me.squad;xi=me.xi;form=me.formation;connect();draw()}
 async function auth(fn){const u=$('u').value.trim().toLowerCase();if(!/^[a-z0-9_]{3,16}$/.test(u))return alert('Username: 3–16 letters, numbers or _');
  const {error}=await db.auth[fn]({email:u+'@flf-players.com',password:$('p').value});error?alert(error.message):init()}
