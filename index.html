@@ -235,7 +235,7 @@ function cpu(){if(!valid(team()))return alert('Build and save your team first.')
 function kickoff(id,o){const T=[team(),o];pending=null;
  S={mid:crypto.randomUUID(),ids:[me.id,id],n:T.map(t=>safe(t.name)),on:T.map(t=>[...t.xi]),role:T.map(t=>t.xi.map(i=>P[i].pos)),bench:T.map(t=>t.squad.filter(i=>!t.xi.includes(i))),since:{},min:0,wait:0,used:[[],[]],plan:[planFrom(T[0].plan),planFrom(o.plan)],paid:[0,0],w:[{pos:0,shots:0,lost:0},{pos:0,shots:0,lost:0}],note:['',''],h:[20,20],tired:[0,0],fire:[0,0],cpu:id=='cpu',combo:0,pos:[{},{}],lg:null,st:[{sh:0,xg:0,pos:0},{sh:0,xg:0,pos:0}],ball:{t:0,p:T[0].xi[T[0].xi.length-4],x:100,y:140},kid:0,y:{},sc:[0,0],log:[],pid:0,play:null,last:null,};
  tab='1v1';draw();clearInterval(timer);timer=setInterval(tick,TICK)}
-const fresh=(t,i)=>Math.round(-S.tired[t]+100*(1-Math.max(0,S.min-Math.max(45,S.since[t+'-'+i]||0))*(110-P[i].a[5])/4000));
+const fresh=(t,i)=>S.bench[t].includes(i)?100:Math.round(-(S.tired[t]-(S.tbase?.[t+'-'+i]||0))+100*(1-Math.max(0,S.min-Math.max(45,S.since[t+'-'+i]||0))*(110-P[i].a[5])/4000));
 const push=()=>{if(!S.cpu)send(S.ids[1],'state',S);paint()};
 const pow=(t,i,k)=>P[i].a[k]*fresh(t,i)/100,any=a=>a[Math.random()*a.length|0];
 const part=(t,p)=>{const l=S.on[t].filter((_,j)=>S.role[t][j]==p);return l.length?l:S.on[t].filter((_,j)=>S.role[t][j]!='G')};
@@ -246,7 +246,7 @@ const hype=(t,n)=>S.h[t]=Math.min(100,S.h[t]+n*(S.min>=80?2:1));
 const give=(t,x=100,y=140,p)=>{S.combo=0;S.ball={t,p:p??any(part(t,y>200?'D':'M')),x,y}};
 function setPiece(kind,t,x,y){S.next={kind,t,x,y};S.wait=1;S.log.unshift(`${S.min}' ${kind=='pen'?'PENALTY':'FREE KICK'} to ${S.n[t]}`)}
 function moment_({kind,t,x,y}){const o=1-t,w=S.on[t].includes(S.ball.p)&&kind=='fk'?S.ball.p:part(t,'F').reduce((a,b)=>P[b].a[0]>P[a].a[0]?b:a),g=part(o,'G')[0];
- S.km={id:++S.kid,kind,t,x,y,w,g,left:3,p:[null,null],sweet:zoneFor(pow(t,w,0),kind=='pen'?.08:-.03),spd:speedFor(pow(t,w,0)),ks:zoneFor(pow(o,g,0),kind=='pen'?-.03:.03),kspd:speedFor(pow(o,g,0))};
+ S.km={id:++S.kid,kind,t,x,y,w,g,left:3,p:[null,null],sweet:zoneFor(pow(t,w,0),kind=='pen'?.08:-.03),spd:speedFor(pow(t,w,0)),ks:zoneFor(P[g].ovr*fresh(o,g)/100,kind=='pen'?-.01:.05),kspd:lim(300+(P[g].ovr*fresh(o,g)/100-80)*14,220,450)};
  if(S.cpu)S.km.p[t==1?0:1]=t==1?[Math.random()*6|0,lim(rnd(.45,.95)+(pow(t,w,0)-78)/60,0,1)]:[Math.random()*3|0,0];
  play([spot(t,x,y),spot(t,x,y)])}
 function score(t,w,n,x){S.sc[t]++;S.lg={t,min:S.min};hype(1-t,25);S.log.unshift(`${S.min}' GOAL ${P[w].name} (${S.n[t]})`);play([...n,spot(t,x??rnd(86,114),-2)]);
@@ -382,7 +382,7 @@ let dots={},ball=[100,140],anim=null,t0=0;
  const who=carrier&&nodes[Math.min(i+1,nodes.length-1)];if(who&&who.p!==undefined&&P[who.p]){const nm=P[who.p].name;c.font='bold 10px sans-serif';const w=c.measureText(nm).width+10,px=lim(carrier[0],w/2+2,198-w/2),py=carrier[1]<30?carrier[1]+26:carrier[1]-18;c.fillStyle='#000d';c.fillRect(px-w/2,py-8,w,15);c.fillStyle='#ffd54a';c.fillText(nm,px,py)}})(0);
 function sub(t,out,inn){const j=S.on[t].indexOf(out),b=S.bench[t].indexOf(inn);
  if(j<0||b<0||(P[inn].pos=='G')!=(S.role[t][j]=='G'))return;
- S.on[t][j]=inn;S.bench[t].splice(b,1);S.since[t+'-'+inn]=S.min;S.log.unshift(`${S.min}' ${S.n[t]}: ${P[inn].name} on for ${P[out].name}`);push()}
+ S.on[t][j]=inn;S.bench[t].splice(b,1);S.since[t+'-'+inn]=S.min;(S.tbase=S.tbase||{})[t+'-'+inn]=S.tired[t];S.log.unshift(`${S.min}' ${S.n[t]}: ${P[inn].name} on for ${P[out].name}`);push()}
 function change(){const t=S.ids.indexOf(me.id),out=+$('out').value,inn=+$('inn').value;
  if((P[out].pos=='G')!=(P[inn].pos=='G'))return alert('A goalkeeper can only swap with a goalkeeper.');
  t?send(S.ids[0],'sub',[out,inn]):sub(0,out,inn)}
