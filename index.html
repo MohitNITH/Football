@@ -101,9 +101,16 @@ function tactic(t,d){const [k,v]=Array.isArray(d)?d:[];if(!Object.hasOwn(TAC,k)|
  const now=S.min==0||S.min==45;S.plan[t][k]={v,old:now?v-1:lv(t,k),at:S.min};
  push()}
 function setTactic(k,v){const t=S.ids.indexOf(me.id);t?send(S.ids[0],'tac',[k,v]):tactic(0,[k,v])}
-function tacBar(t){const e=$('tac'),key_=JSON.stringify(S.plan[t])+S.done;if(!e||e.dataset.v===key_)return;e.dataset.v=key_;
+const FORMS=['4-3-3','4-4-2','3-5-2','3-4-3','4-5-1','5-3-2','5-4-1'];
+// change shape mid-match: the same players take new roles, natural defenders staying deepest
+function reform(t,f){if(!FORMS.includes(f)||S.done)return;const rank={D:0,M:1,F:2},out=S.on[t].map((id,j)=>j).filter(j=>S.role[t][j]!='G').sort((a,b)=>rank[P[S.on[t][a]].pos]-rank[P[S.on[t][b]].pos]);
+ let[D,M,F]=f.split('-').map(Number);while(D+M+F>out.length)F>1?F--:M>1?M--:D--;
+ out.forEach((j,k)=>S.role[t][j]=k<D?'D':k<D+M?'M':'F');(S.form=S.form||[])[t]=f;S.log.unshift(`${S.min}' ${S.n[t]} switch to ${f}`);push()}
+function setForm(f){const t=S.ids.indexOf(me.id);t?send(S.ids[0],'form',f):reform(0,f)}
+const formOf=t=>S.form?.[t]||['D','M','F'].map(r=>S.role[t].filter(q=>q==r).length).join('-');
+function tacBar(t){const e=$('tac'),key_=JSON.stringify(S.plan[t])+S.done+formOf(t);if(!e||e.dataset.v===key_)return;e.dataset.v=key_;
  const row=k=>`<div class="seg">${TAC[k].slice(1).map((n,v)=>`<button class="${S.plan[t][k].v==v?'on':''}" ${S.done?'disabled':''} onclick="setTactic('${k}',${v})">${n}</button>`).join('')}</div>`;
- e.innerHTML=row('men');$('plan').innerHTML='<button onclick="sheet()">Close</button><p><small>Changes take about 4 match minutes to bed in.</small></p>'+Object.keys(TAC).slice(1).map(k=>`<p>${TAC[k][0]}</p>${row(k)}`).join('')}
+ e.innerHTML=row('men');$('plan').innerHTML='<button onclick="sheet()">Close</button><p><small>Changes take about 4 match minutes to bed in.</small></p><p>Formation <select aria-label="Formation" onchange="setForm(this.value)" '+(S.done?'disabled':'')+'>'+FORMS.map(f=>`<option ${f==formOf(t)?'selected':''}>${f}</option>`).join('')+'</select></p>'+Object.keys(TAC).slice(1).map(k=>`<p>${TAC[k][0]}</p>${row(k)}`).join('')}
 // Assistant report, built from what actually happened in the last 10 minutes
 const blank=()=>({pos:0,shots:0,lost:0});
 function report(t){const o=1-t,me_=S.w[t],them=S.w[o],v=(i,k)=>S.plan[i][k].v,out=S.on[t].filter((_,j)=>S.role[t][j]!='G'),en=out.reduce((a,i)=>a+fresh(t,i),0)/out.length;
@@ -148,6 +155,7 @@ function fx(line){const type=['VAR over','GOAL','PENALTY','FREE KICK','RED CARD'
   else{man(29,16,'#ffd54a');box(36+Math.sin(now/120)*3,24-Math.abs(Math.sin(now/150))*9,4,4)}
   if(d.isConnected)requestAnimationFrame(frame)})(start);
  setTimeout(()=>d.remove(),2400)}
+function setFormation(v){form=v;sel=null;lineup();draw()}
 const spent=()=>squad.reduce((s,i)=>s+P[i].price,0);
 const need=()=>{const [D,M,F]=form.split('-').map(Number);return{G:1,D,M,F}};
 function lineup(){const n=need();xi=Object.keys(n).flatMap(p=>squad.filter(i=>P[i].pos==p).sort((a,b)=>P[b].ovr-P[a].ovr).slice(0,n[p]))}
@@ -179,7 +187,7 @@ function buy(i){const p=P[i];if(squad.includes(i))squad=squad.filter(k=>k!=i);
 async function draw(){
  $('nav').innerHTML=['Team','Transfers','1v1','Leagues'].map(t=>`<button class="${t==tab?'on':''}" onclick="tab='${t}';draw()">${t}</button>`).join('');
  const at=tab,m=$('main');document.body.className='t-'+at+(at=='Team'||(at=='1v1'&&S)?' fit':'');m.classList.toggle('enter',at!=lastTab);lastTab=at;
- if(at=='Team'){m.innerHTML=`<div class="row"><b>${me.username}</b><select aria-label="Formation" onchange="form=this.value;lineup();draw()">${['4-3-3','4-4-2','3-5-2','3-4-3','4-5-1','5-3-2','5-4-1'].map(f=>`<option ${f==form?'selected':''}>${f}</option>`).join('')}</select><button onclick="save()">Save team</button><button onclick="preset()">Tactics</button></div>
+ if(at=='Team'){m.innerHTML=`<div class="row"><b>${me.username}</b><select aria-label="Formation" onchange="setFormation(this.value)">${['4-3-3','4-4-2','3-5-2','3-4-3','4-5-1','5-3-2','5-4-1'].map(f=>`<option ${f==form?'selected':''}>${f}</option>`).join('')}</select><button onclick="save()">Save team</button><button onclick="preset()">Tactics</button></div>
  <div class="pitch">${['F','M','D','G'].map(p=>`<div class="line">${xi.filter(i=>P[i].pos==p).map(chip).join('')}</div>`).join('')}</div>
  <div class="line">${squad.filter(i=>!xi.includes(i)).map(chip).join('')}</div>
  <div class="info">${sel!==null?`<button onclick="card(${sel})">View card</button> <b>${P[sel].name}</b>, ${P[sel].club}. ${(P[sel].pos=='G'?['Ref','Han','Pas','Pos','Dis','Fit']:['Att','Cre','Pas','Def','Dis','Fit']).map((l,j)=>l+' '+P[sel].a[j]).join(', ')}`:squad.length<15?'Buy 15 players in Transfers first.':'Bottom row is your bench. Tap a starter, then a sub in the same position.'}</div>`}
@@ -210,6 +218,7 @@ function connect(){lobby=db.channel('lobby',{config:{presence:{key:me.id}}});
   if(m.type=='state'&&(m.from==pending||S&&S.ids[0]==m.from)){if(m.data.mid&&(!S||S.mid!=m.data.mid))db.rpc('beat',{m:m.data.mid,opp:m.from}).then();S=m.data;pending=null;paint()}
   if(m.type=='tac'&&busy&&Array.isArray(m.data)&&S.ids[1]==m.from)tactic(1,m.data);
   if(m.type=='pick'&&busy&&S.ids[1]==m.from)choose(1,...m.data);
+  if(m.type=='form'&&busy&&S.ids[1]==m.from)reform(1,m.data);
   if(m.type=='sub'&&busy&&S.ids[1]==m.from)sub(1,...m.data)})
  .subscribe(s=>{if(s=='SUBSCRIBED')lobby.track({at:Date.now()})})}
 async function find(){const q=$('q').value.toLowerCase().replace(/[^a-z0-9_]/g,'');const {data}=await db.from('profiles').select('id,username').ilike('username','%'+q+'%').neq('id',me.id).limit(8);found=data||[];list();if(!found.length)$('found').textContent='No player by that name.'}
