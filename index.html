@@ -75,6 +75,12 @@ body.fit{height:calc(100vh - var(--nav));height:calc(100dvh - var(--nav));paddin
 #km .goal button.on::after{content:'⚽';position:absolute;inset:0;display:grid;place-items:center;font-size:2rem}
 #km .goal svg{position:absolute;bottom:0;left:50%;transform:translateX(-50%);height:62%;pointer-events:none;opacity:.85}
 #km .turf{width:min(100vw,460px);height:14px;background:#22944f;border-top:3px solid #fff;margin-bottom:10px}
+#modal{position:fixed;inset:0;z-index:8;background:#000c;display:grid;place-items:center;padding:14px}#modal>div{width:min(100%,340px);max-height:90vh;overflow:auto;background:#111;border:3px solid #ffd54a;border-radius:10px;padding:12px;text-align:center}#modal p{margin:8px 0 4px}
+.pc{display:grid;perspective:900px;transform-style:preserve-3d;transition:transform .6s;margin:0 auto 10px;width:230px;cursor:pointer}.pc.flip{transform:rotateY(180deg)}
+.pc .face{grid-area:1/1;backface-visibility:hidden;-webkit-backface-visibility:hidden;border:4px solid #c9d1da;border-radius:14px;background:linear-gradient(160deg,#2b3242,#10131c);padding:12px;min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}.pc.gold .face{border-color:#ffd54a}.pc.bronze .face{border-color:#d08a4a}
+.pc .face>b{font:2rem 'Press Start 2P',monospace;color:#ffd54a}.pc .av{width:80px;height:92px}.pc .back{transform:rotateY(180deg)}
+.stat{width:100%;display:grid;grid-template-columns:1fr auto;text-align:left;font-size:.85rem}.stat small{display:block;font-size:.65rem;color:#aaa}.stat i{grid-column:1/-1;height:4px;background:#22c55e}
+.ladder{display:flex;justify-content:space-around;margin:10px 0}.ladder figure{margin:0;text-align:center;font-size:.7rem;opacity:.4;filter:grayscale(.6)}.ladder .here{opacity:1;filter:none;transform:scale(1.2)}.cup{width:52px;height:56px;display:block;margin:auto}.row .cup{width:30px;height:32px;margin:0}
 </style></head><body><main id="main">Loading…</main><nav id="nav"></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
@@ -87,10 +93,12 @@ let seen=0,ac,lastTab;
 // Tactics: each setting is 0,1,2. Effective value runs -1..1 and takes 4 match minutes to bed in.
 const TAC={men:['Mentality','Defend','Balanced','Attack'],press:['Pressing','Sit off','Standard','High press'],line:['Back line','Deep','Medium','High'],pass:['Passing','Short','Mixed','Direct'],shot:['Shooting','Work it in','Mixed','On sight'],tackle:['Tackling','Stay on feet','Normal','Get stuck in']};
 const newPlan=()=>Object.fromEntries(Object.keys(TAC).map(k=>[k,{v:1,old:0,at:-99}]));
+const planFrom=p=>Object.fromEntries(Object.keys(TAC).map(k=>{const v=[0,1,2].includes(p?.[k])?p[k]:1;return[k,{v,old:v-1,at:-99}]}));
+const defaults=()=>{try{return JSON.parse(localStorage.flfPlan)||{}}catch(e){return{}}};
 const lv=(t,k)=>{const c=S.plan[t][k];return c.old+(c.v-1-c.old)*lim((S.min-c.at)/4,0,1)};
 function tactic(t,d){const [k,v]=Array.isArray(d)?d:[];if(!Object.hasOwn(TAC,k)||![0,1,2].includes(v)||S.done||S.plan[t][k].v==v)return;
  const now=S.min==0||S.min==45;S.plan[t][k]={v,old:now?v-1:lv(t,k),at:S.min};
- S.log.unshift(`${S.min}' ${S.n[t]}: ${TAC[k][0].toLowerCase()} set to ${TAC[k][v+1].toLowerCase()}`);push()}
+ push()}
 function setTactic(k,v){const t=S.ids.indexOf(me.id);t?send(S.ids[0],'tac',[k,v]):tactic(0,[k,v])}
 function tacBar(t){const e=$('tac'),key_=JSON.stringify(S.plan[t])+S.done;if(!e||e.dataset.v===key_)return;e.dataset.v=key_;
  const row=k=>`<div class="seg">${TAC[k].slice(1).map((n,v)=>`<button class="${S.plan[t][k].v==v?'on':''}" ${S.done?'disabled':''} onclick="setTactic('${k}',${v})">${n}</button>`).join('')}</div>`;
@@ -156,6 +164,13 @@ async function save(){const {error}=await db.rpc('save_team',{s:squad,x:xi,f:for
 function tap(i){if(sel===null||sel===i)sel=sel===i?null:i;else{const a=xi.includes(sel),b=xi.includes(i);
  if(a!=b&&P[sel].pos==P[i].pos){xi=xi.map(k=>k==sel?i:k==i?sel:k);sel=null}else sel=i}draw()}
 const chip=i=>`<button class="chip ${P[i].pos} ${sel===i?'on':''}" onclick="tap(${i})"><span class="rt ${tier(P[i].ovr)}">${P[i].ovr}</span>${avatar(P[i].name,P[i].pos)}<br>${P[i].name}</button>`;
+function modal(html){$('modal')?.remove();const d=document.createElement('div');d.id='modal';d.innerHTML=`<div>${html}<button onclick="$('modal').remove()">Close</button></div>`;d.onclick=e=>{if(e.target==d)d.remove()};document.body.append(d)}
+function preset(){const p=defaults();modal('<h3>Starting tactics</h3><p><small>Every match kicks off with these.</small></p>'+Object.keys(TAC).map(k=>`<p>${TAC[k][0]}</p><div class="seg">${TAC[k].slice(1).map((n,v)=>`<button class="${(p[k]??1)==v?'on':''}" onclick="setDefault('${k}',${v})">${n}</button>`).join('')}</div>`).join(''))}
+function setDefault(k,v){try{localStorage.flfPlan=JSON.stringify({...defaults(),[k]:v})}catch(e){return alert('This browser blocks saving.')}preset()}
+function card(i){const p=P[i],g=p.pos=='G',rows=g?[['Reflexes','stops shots'],['Handling','holds shots'],['Passing','finds team-mates'],['Positioning','covers the goal'],['Discipline','avoids fouls'],['Fitness','tires slower']]:[['Attacking','finishes chances'],['Creativity','beats a marker'],['Passing','completes passes'],['Defending','wins the ball'],['Discipline','avoids fouls'],['Fitness','tires slower']];
+ modal(`<div class="pc ${tier(p.ovr)}" onclick="this.classList.toggle('flip')" role="button" tabindex="0" aria-label="Flip card"><div class="face"><b>${p.ovr}</b>${avatar(p.name,p.pos)}<h3>${p.name}</h3><small>${p.club}, ${p.pos}<br>Tap to flip</small></div><div class="face back">${rows.map(([n,d],j)=>`<div class="stat"><span>${n}<small>${d}</small></span><b>${p.a[j]}</b><i style="width:${p.a[j]}%"></i></div>`).join('')}</div></div>`)}
+function cup(d){const k=['Bronze','Silver','Gold','Elite'].indexOf(d),[c,dk]=[['#d08a4a','#7a4520'],['#dfe6ee','#76828f'],['#ffd54a','#a8740a'],['#c77dff','#5a1e99']][k]||['#888','#444'];
+ return `<svg viewBox="0 0 60 64" class="cup" aria-label="${d} cup"><g stroke="#140c06" stroke-width="2.5" stroke-linejoin="round">${k>2?`<path d="M16 26L1 8l4 26zM44 26L59 8l-4 26z" fill="${dk}"/>`:''}<path d="M14 14H6q0 17 14 19M46 14h8q0 17-14 19" fill="none" stroke="${dk}" stroke-width="5"/><path d="M13 9h34q0 30-17 34Q13 39 13 9z" fill="${c}"/><path d="M26 42h8v9h-8z" fill="${dk}"/><path d="M17 51h26l3 11H14z" fill="${c}"/><ellipse cx="30" cy="9" rx="17" ry="4" fill="${dk}"/>${k>0?`<path d="M30 ${16}l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" fill="${k>2?'#5ff':'#fff'}" stroke-width="1.5"/>`:''}</g><path d="M18 15q1 15 7 22" fill="none" stroke="#fff" stroke-width="3" opacity=".5"/></svg>`}
 function buy(i){const p=P[i];if(squad.includes(i))squad=squad.filter(k=>k!=i);
  else if(squad.filter(k=>P[k].pos==p.pos).length>=Q[p.pos])return alert('That position is full. Sell someone first.');
  else if(spent()+p.price>1000)return alert('Not enough budget.');else squad=[...squad,i];
@@ -163,12 +178,12 @@ function buy(i){const p=P[i];if(squad.includes(i))squad=squad.filter(k=>k!=i);
 async function draw(){
  $('nav').innerHTML=['Team','Transfers','1v1','Leagues'].map(t=>`<button class="${t==tab?'on':''}" onclick="tab='${t}';draw()">${t}</button>`).join('');
  const at=tab,m=$('main');document.body.className='t-'+at+(at=='Team'||(at=='1v1'&&S)?' fit':'');m.classList.toggle('enter',at!=lastTab);lastTab=at;
- if(at=='Team'){m.innerHTML=`<div class="row"><b>${me.username}</b><select aria-label="Formation" onchange="form=this.value;lineup();draw()">${['4-3-3','4-4-2','3-5-2','3-4-3','4-5-1','5-3-2','5-4-1'].map(f=>`<option ${f==form?'selected':''}>${f}</option>`).join('')}</select><button onclick="save()">Save team</button></div>
+ if(at=='Team'){m.innerHTML=`<div class="row"><b>${me.username}</b><select aria-label="Formation" onchange="form=this.value;lineup();draw()">${['4-3-3','4-4-2','3-5-2','3-4-3','4-5-1','5-3-2','5-4-1'].map(f=>`<option ${f==form?'selected':''}>${f}</option>`).join('')}</select><button onclick="save()">Save team</button><button onclick="preset()">Tactics</button></div>
  <div class="pitch">${['F','M','D','G'].map(p=>`<div class="line">${xi.filter(i=>P[i].pos==p).map(chip).join('')}</div>`).join('')}</div>
  <div class="line">${squad.filter(i=>!xi.includes(i)).map(chip).join('')}</div>
- <div class="info">${sel!==null?`<b>${P[sel].name}</b>, ${P[sel].club}. ${(P[sel].pos=='G'?['Ref','Han','Pas','Pos','Dis','Fit']:['Att','Cre','Pas','Def','Dis','Fit']).map((l,j)=>l+' '+P[sel].a[j]).join(', ')}`:squad.length<15?'Buy 15 players in Transfers first.':'Bottom row is your bench. Tap a starter, then a sub in the same position.'}</div>`}
+ <div class="info">${sel!==null?`<button onclick="card(${sel})">View card</button> <b>${P[sel].name}</b>, ${P[sel].club}. ${(P[sel].pos=='G'?['Ref','Han','Pas','Pos','Dis','Fit']:['Att','Cre','Pas','Def','Dis','Fit']).map((l,j)=>l+' '+P[sel].a[j]).join(', ')}`:squad.length<15?'Buy 15 players in Transfers first.':'Bottom row is your bench. Tap a starter, then a sub in the same position.'}</div>`}
  else if(at=='Transfers'){m.innerHTML=`<div class="top"><h3>${1000-spent()} points left, ${squad.length}/15 players</h3>${Object.keys(Q).map(p=>`<button class="${p==filter?'on':''}" onclick="filter='${p}';draw()">${{G:'GK',D:'DEF',M:'MID',F:'FWD'}[p]} ${squad.filter(i=>P[i].pos==p).length}/${Q[p]}</button> `).join('')}</div>
- ${Object.values(P).filter(p=>p.pos==filter).sort((a,b)=>b.ovr-a.ovr).map(p=>`<div class="row"><span class="buy"><span class="rt ${tier(p.ovr)}">${p.ovr}</span>${avatar(p.name,p.pos)}</span><span style="flex:1">${p.name}<br><small>${p.club}, costs ${p.price}</small></span><button onclick="buy(${p.id})">${squad.includes(p.id)?'Sell':'Buy'}</button></div>`).join('')}<p><button onclick="save()">Save team</button></p>`}
+ ${Object.values(P).filter(p=>p.pos==filter).sort((a,b)=>b.ovr-a.ovr).map(p=>`<div class="row"><span class="buy" role="button" tabindex="0" title="View card" onclick="card(${p.id})"><span class="rt ${tier(p.ovr)}">${p.ovr}</span>${avatar(p.name,p.pos)}</span><span style="flex:1">${p.name}<br><small>${p.club}, costs ${p.price}</small></span><button onclick="buy(${p.id})">${squad.includes(p.id)?'Sell':'Buy'}</button></div>`).join('')}<p><button onclick="save()">Save team</button></p>`}
  else if(at=='1v1'){m.innerHTML=`<div id="find"><h3>Live match</h3><input id="q" placeholder="Search username"> <button onclick="find()">Search</button><div id="found"></div><p><button id="seek" onclick="quick()">Find random opponent</button> <button onclick="cpu()">Play the computer</button></p></div><div id="match" hidden><div id="score"></div><div class="mom" title="Momentum"><i></i></div><div id="booth"><figure id="c0"><svg viewBox="0 0 48 56" aria-hidden="true"><path d="M6 56q2-18 18-18t18 18z" fill="#b8323f"/><circle cx="24" cy="25" r="14" fill="#c98e66"/><path d="M9 19q4-15 19-12t12 12l5 3H9z" fill="#4a5240"/><circle cx="19" cy="24" r="2"/><circle cx="29" cy="24" r="2"/><ellipse class="mouth" cx="24" cy="35" rx="4" ry="1.2" fill="#411"/><path d="M13 33q5-7 11-3q6-4 11 3q-7 2-11-1q-4 3-11 1z" fill="#ddd"/><path d="M40 56V42" stroke="#aaa" stroke-width="2"/><rect x="36" y="33" width="8" height="12" rx="4" fill="#888"/></svg><figcaption>Joe</figcaption></figure><div id="now" aria-live="polite"></div><figure id="c1"><svg viewBox="0 0 48 56" aria-hidden="true"><path d="M6 56q2-18 18-18t18 18z" fill="#14808a"/><g fill="#2b1b14"><circle cx="13" cy="20" r="8"/><circle cx="19" cy="11" r="8"/><circle cx="30" cy="11" r="8"/><circle cx="36" cy="21" r="8"/></g><circle cx="24" cy="26" r="13" fill="#8d5a3b"/><g fill="none" stroke="#ffd54a" stroke-width="1.6"><circle cx="18" cy="25" r="5"/><circle cx="30" cy="25" r="5"/><path d="M23 25h2"/></g><circle cx="18" cy="25" r="1.6"/><circle cx="30" cy="25" r="1.6"/><ellipse class="mouth" cx="24" cy="34" rx="4" ry="1.5" fill="#3a0d12"/><path d="M10 27q0-23 28 0M10 27q1 10 11 10" fill="none" stroke="#e8e8e8" stroke-width="2"/><rect x="7" y="23" width="5" height="10" rx="2" fill="#e8e8e8"/><rect x="36" y="23" width="5" height="10" rx="2" fill="#e8e8e8"/></svg><figcaption>Nia</figcaption></figure></div><canvas id="pitch" width="400" height="560"></canvas><div id="tac"></div><div id="note"></div><div class="acts"><button onclick="sheet('plan')">Tactics</button><button onclick="sheet('ctl')">Subs</button><button onclick="sheet('log')">Events</button><button id="again" onclick="S=null;draw()" hidden>New match</button></div></div><div id="ctl" class="sheet" hidden></div><div id="plan" class="sheet" hidden></div><div id="log" class="sheet" hidden></div>`;key=null;seen=S?S.log.length:0;list();paint()}
  else await leagues(m)}
 let comp='duel';
@@ -176,12 +191,12 @@ async function leagues(m){const c=comp,{data:v,error}=await db.rpc('league_view'
  const tabs=[['duel','1v1'],['fantasy','Fantasy']].map(([k,n])=>`<button class="${k==c?'on':''}" onclick="comp='${k}';draw()">${n} league</button>`).join(' ');
  if(error){m.innerHTML=tabs+`<p>Could not load the league: ${safe(error.message)}. If this is new, run leagues.sql in Supabase.</p>`;return}
  const duel=c=='duel',days=Math.max(0,Math.ceil((new Date(v.ends)-Date.now())/864e5));
- m.innerHTML=tabs+`<h3>${v.div} division</h3><p><small>Season ${v.season}, ${days} days left. In divisions of 5 or more, the top fifth goes up and the bottom fifth goes down.</small></p>`+
+ m.innerHTML=tabs+`<div class="ladder">${['Bronze','Silver','Gold','Elite'].map(d=>`<figure class="${d==v.div?'here':''}">${cup(d)}<figcaption>${d}</figcaption></figure>`).join('')}</div><h3>${v.div} division</h3><p><small>Season ${v.season}, ${days} days left. In divisions of 5 or more, the top fifth goes up and the bottom fifth goes down.</small></p>`+
   (v.rows.length?v.rows.map((r,k)=>`<div class="row"><span style="flex:1">${k+1}. ${r.mine?'<b>'+safe(r.name)+' (you)</b>':safe(r.name)}${duel?`<br><small>Played ${r.p}: ${r.w} won, ${r.d} drawn, ${r.l} lost, goal difference ${r.gd}</small>`:''}</span><b>${+r.pts} pts</b></div>`).join(''):`<p>${duel?'No results yet. Play a friend to get on the table.':'No full squads yet. Buy 15 players and save your team.'}</p>`)+
-  `<h3>Your trophies</h3>`+(v.trophies.length?v.trophies.map(t=>`<div class="row">🏆 ${safe(t)}</div>`).join(''):'<p>None yet.</p>')}
+  `<h3>Your trophies</h3>`+(v.trophies.length?v.trophies.map(t=>`<div class="row">${cup(t.split(' ')[0])}<span style="flex:1">${safe(t)}</span></div>`).join(''):'<p>None yet.</p>')}
 let lobby,online={},pending,S,timer,key,found=[];
 const send=(to,type,data)=>lobby.send({type:'broadcast',event:'msg',payload:{to,from:me.id,type,data}});
-const team=()=>({name:me.username,squad,xi});
+const team=()=>({name:me.username,squad,xi,plan:defaults()});
 const valid=t=>t&&t.xi.length==11&&t.squad.every(i=>P[i]);
 const safe=t=>String(t).replace(/[<>&"]/g,'');
 function connect(){lobby=db.channel('lobby',{config:{presence:{key:me.id}}});
@@ -217,7 +232,7 @@ function cpu(){if(!valid(team()))return alert('Build and save your team first.')
  for(let r=0;r<400;r++){const all=Object.values(P).sort(()=>Math.random()-.5),pick=(p,n)=>all.filter(q=>q.pos==p).slice(0,n).map(q=>q.id),c=[...pick('G',1),...pick('D',4),...pick('M',3),...pick('F',3)],gap=Math.abs(avg(c)-aim);if(gap<best){best=gap;xi2=c}}
  kickoff('cpu',{name:'CPU',squad:xi2,xi:xi2});S.log.unshift(edge?`Win streak ${w}: the computer fields a stronger side (+${edge} rating)`:'Kick off.');paint()}
 function kickoff(id,o){const T=[team(),o];pending=null;
- S={mid:crypto.randomUUID(),ids:[me.id,id],n:T.map(t=>safe(t.name)),on:T.map(t=>[...t.xi]),role:T.map(t=>t.xi.map(i=>P[i].pos)),bench:T.map(t=>t.squad.filter(i=>!t.xi.includes(i))),since:{},min:0,wait:0,used:[[],[]],plan:[newPlan(),newPlan()],paid:[0,0],w:[{pos:0,shots:0,lost:0},{pos:0,shots:0,lost:0}],note:['',''],h:[20,20],tired:[0,0],fire:[0,0],cpu:id=='cpu',combo:0,lg:null,st:[{sh:0,xg:0,pos:0},{sh:0,xg:0,pos:0}],ball:{t:0,p:T[0].xi[T[0].xi.length-4],x:100,y:140},kid:0,y:{},sc:[0,0],log:[],pid:0,play:null,last:null,};
+ S={mid:crypto.randomUUID(),ids:[me.id,id],n:T.map(t=>safe(t.name)),on:T.map(t=>[...t.xi]),role:T.map(t=>t.xi.map(i=>P[i].pos)),bench:T.map(t=>t.squad.filter(i=>!t.xi.includes(i))),since:{},min:0,wait:0,used:[[],[]],plan:[planFrom(T[0].plan),planFrom(o.plan)],paid:[0,0],w:[{pos:0,shots:0,lost:0},{pos:0,shots:0,lost:0}],note:['',''],h:[20,20],tired:[0,0],fire:[0,0],cpu:id=='cpu',combo:0,lg:null,st:[{sh:0,xg:0,pos:0},{sh:0,xg:0,pos:0}],ball:{t:0,p:T[0].xi[T[0].xi.length-4],x:100,y:140},kid:0,y:{},sc:[0,0],log:[],pid:0,play:null,last:null,};
  tab='1v1';draw();clearInterval(timer);timer=setInterval(tick,1500)}
 const fresh=(t,i)=>Math.round(-S.tired[t]+100*(1-Math.max(0,S.min-Math.max(45,S.since[t+'-'+i]||0))*(110-P[i].a[5])/4000));
 const push=()=>{if(!S.cpu)send(S.ids[1],'state',S);paint()};
@@ -235,9 +250,9 @@ function moment_({kind,t,x,y}){const o=1-t,w=S.on[t].includes(S.ball.p)&&kind=='
  play([spot(t,x,y),spot(t,x,y)])}
 function score(t,w,n,x){S.sc[t]++;S.lg={t,min:S.min};hype(1-t,25);S.log.unshift(`${S.min}' GOAL ${P[w].name} (${S.n[t]})`);play([...n,spot(t,x??rnd(86,114),-2)]);
  const hit=Object.entries(S.plan[t]).find(([k,c])=>c.at>0&&!c.paid&&S.min-c.at>=4&&S.min-c.at<=15);
- if(hit){const[k,c]=hit;c.paid=1;S.paid[t]++;S.log.unshift(`${S.min}' ${S.n[t]}: scored ${S.min-c.at} minutes after switching ${TAC[k][0].toLowerCase()} to ${TAC[k][c.v+1].toLowerCase()}`)}give(1-t)}
+ if(hit){const[k,c]=hit;c.paid=1;S.paid[t]++}give(1-t)}
 function shoot(n){const {t,p,x,y}=S.ball,o=1-t,g=part(o,'G')[0],fire=S.fire[t];S.fire[t]=0;
- let q=(y<50?.19:y<90?.08:.03)*(Math.abs(x-100)>55?.6:1)+(pow(t,p,0)-pow(o,g,0))/200+Math.min(S.combo,6)*.02+(fire?.2:0);
+ let q=(y<50?.19:y<90?.08:.03)*(Math.abs(x-100)>55?.6:1)+(pow(t,p,0)-(pow(o,g,0)*.6+pow(o,g,1)*.15+pow(o,g,3)*.25))/200+Math.min(S.combo,6)*.02+(fire?.2:0);
  const deep=lv(o,'line'),sh=lv(t,'shot');q*=1+(deep<0?deep*.18:deep*(.04+Math.max(0,lv(t,'pass'))*.03));
  q*=(1+lv(o,'men')*.05)*(1+lv(t,'men')*(lv(t,'men')>0?.2:.12))*(1+Math.min(0,lv(o,'press'))*.12);q*=sh<0?1-sh*.12:1+sh*.02;q=lim(q,.02,.85);S.w[t].shots++;S.st[t].sh++;S.st[t].xg+=q;hype(t,6);
  if(Math.random()<q)return score(t,p,n);
@@ -281,7 +296,7 @@ function after(){if(S.min==45&&!S.half&&!S.next){S.half=1;S.wait=12;give(1);S.lo
 function resolve(){const {kind,t,x,y,w,g,p}=S.km,o=1-t,[z,acc]=p[0]||[Math.random()*6|0,.4],v=p[1]?p[1][0]:Math.random()*6|0,pen=kind=='pen',name=pen?'penalty':'free kick',from=spot(t,x,y),gx=[84,100,116][z%3];S.km=null;S.st[t].sh++;S.st[t].xg+=pen?.75:.1;
  const high=z<3,miss=acc<(high?.6:.3)+(pen?0:.1);
  let save=v==z?(high?.6:.85):v%3==z%3?.35:pen?0:high?.2:.4;
- save+=(pow(o,g,0)-85)/150-(acc>.95?.1:0);
+ save+=(pow(o,g,3)-85)/300+(pow(o,g,0)-85)/150-(acc>.95?.1:0);
  if(!miss&&Math.random()>=save)return score(t,w,[from],gx);
  if(miss){play([from,spot(t,z%3<1?45:155,0)]);S.log.unshift(`${S.min}' ${P[w].name} puts the ${name} ${high?'over':'wide'}`)}
  else{hype(o,20);play([from,spot(t,gx,14),at(o,g,100,16)]);S.log.unshift(`${S.min}' ${P[g].name} saves the ${name} from ${P[w].name}`)}
