@@ -81,6 +81,7 @@ body.fit{height:calc(100vh - var(--nav));height:calc(100dvh - var(--nav));paddin
 .pc .face>b{font:2rem 'Press Start 2P',monospace;color:#ffd54a}.pc .av{width:80px;height:92px}.pc .back{transform:rotateY(180deg)}
 .stat{width:100%;display:grid;grid-template-columns:1fr auto;text-align:left;font-size:.85rem}.stat small{display:block;font-size:.65rem;color:#aaa}.stat i{grid-column:1/-1;height:4px;background:#22c55e}
 .ladder{display:flex;justify-content:space-around;margin:10px 0}.ladder figure{margin:0;text-align:center;font-size:.7rem;opacity:.4;filter:grayscale(.6)}.ladder .here{opacity:1;filter:none;transform:scale(1.2)}.cup{width:52px;height:56px;display:block;margin:auto}.row .cup{width:30px;height:32px;margin:0}
+#km .goal.keep{grid-template-rows:1fr}#tell{text-align:center}
 </style></head><body><main id="main">Loading…</main><nav id="nav"></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
@@ -245,8 +246,8 @@ const hype=(t,n)=>S.h[t]=Math.min(100,S.h[t]+n*(S.min>=80?2:1));
 const give=(t,x=100,y=140,p)=>{S.combo=0;S.ball={t,p:p??any(part(t,y>200?'D':'M')),x,y}};
 function setPiece(kind,t,x,y){S.next={kind,t,x,y};S.wait=1;S.log.unshift(`${S.min}' ${kind=='pen'?'PENALTY':'FREE KICK'} to ${S.n[t]}`)}
 function moment_({kind,t,x,y}){const o=1-t,w=S.on[t].includes(S.ball.p)&&kind=='fk'?S.ball.p:part(t,'F').reduce((a,b)=>P[b].a[0]>P[a].a[0]?b:a),g=part(o,'G')[0];
- S.km={id:++S.kid,kind,t,x,y,w,g,left:3,p:[null,null],sweet:lim(.2+(pow(t,w,0)-70)/90+(kind=='pen'?.1:-.04),.16,.6)};
- if(S.cpu)S.km.p[t==1?0:1]=[Math.random()*6|0,t==1?rnd(.45,1):0];
+ S.km={id:++S.kid,kind,t,x,y,w,g,left:3,p:[null,null],sweet:zoneFor(pow(t,w,0),kind=='pen'?.08:-.03),spd:speedFor(pow(t,w,0)),ks:zoneFor(pow(o,g,0),kind=='pen'?-.03:.03),kspd:speedFor(pow(o,g,0))};
+ if(S.cpu)S.km.p[t==1?0:1]=t==1?[Math.random()*6|0,lim(rnd(.45,.95)+(pow(t,w,0)-78)/60,0,1)]:[Math.random()*3|0,0];
  play([spot(t,x,y),spot(t,x,y)])}
 function score(t,w,n,x){S.sc[t]++;S.lg={t,min:S.min};hype(1-t,25);S.log.unshift(`${S.min}' GOAL ${P[w].name} (${S.n[t]})`);play([...n,spot(t,x??rnd(86,114),-2)]);
  const hit=Object.entries(S.plan[t]).find(([k,c])=>c.at>0&&!c.paid&&S.min-c.at>=4&&S.min-c.at<=15);
@@ -316,7 +317,12 @@ function action(n){let{t,p,x,y}=S.ball;const o=1-t;if(!S.on[t].includes(p)){p=an
  [x,y]=m.q;S.ball={t,p:m.id,x,y};hype(t,2);n.push(at(t,m.id,x,y));
  if(++S.combo==6){hype(t,12);S.log.unshift(`${S.min}' ${S.n[t]} string 6 passes together`)}return false}
 function tick(){if(S.wait){S.wait--;return push()}
- if(S.km){if(--S.km.left>0&&!(S.km.p[0]&&S.km.p[1]))return push();resolve();return after()}
+ if(S.km){const k=S.km;
+  if(!k.stage){if(!(k.p[0]&&k.p[1])&&--k.left>0)return push();k.p[0]=k.p[0]||[Math.random()*6|0,.4];k.p[1]=k.p[1]||[Math.random()*3|0,0];
+   // right side guessed: the keeper now has to time the dive
+   if(k.p[1][0]==k.p[0][0]%3){k.stage=2;k.left=3;if(S.cpu&&k.t==0)k.dive=lim(rnd(.2,.9)+(pow(1,k.g,0)-78)/60,0,1);return push()}}
+  else if(k.dive==null&&--k.left>0)return push();
+  resolve();return after()}
  if(S.next){const k=S.next;S.next=null;moment_(k);return push()}
  S.min++;for(const i of[0,1])S.tired[i]=Math.max(0,S.tired[i]+lv(i,'press')*.13+lv(i,'men')*.05+Math.max(0,lv(i,'line'))*.06);
  if(S.cpu&&S.min%7==0)manager();
@@ -328,25 +334,31 @@ function after(){if(S.min==45&&!S.half&&!S.next){S.half=1;S.wait=6;give(1);S.log
   if(S.cpu){let w=0;try{w=+localStorage.flfStreak||0;w=S.sc[0]>S.sc[1]?w+1:0;localStorage.flfStreak=w}catch(e){}S.log.unshift(`Win streak: ${w}`)}
   for(const i of[0,1]){const o=1-i,r=lim(6+(S.sc[i]-S.sc[o])*.9+(S.st[i].xg-S.st[o].xg)*.5+S.paid[i]*.5,1,10);S.log.unshift(`${S.n[i]} manager rating ${r.toFixed(1)}/10`)}
   S.log.unshift(`Full time. ${S.sc[0]}-${S.sc[1]}`)}push()}
-function resolve(){const {kind,t,x,y,w,g,p}=S.km,o=1-t,[z,acc]=p[0]||[Math.random()*6|0,.4],v=p[1]?p[1][0]:Math.random()*6|0,pen=kind=='pen',name=pen?'penalty':'free kick',from=spot(t,x,y),gx=[84,100,116][z%3];S.km=null;S.st[t].sh++;S.st[t].xg+=pen?.75:.1;
- const high=z<3,miss=acc<(high?.6:.3)+(pen?0:.1);
- let save=v==z?(high?.6:.85):v%3==z%3?.35:pen?0:high?.2:.4;
- save+=(pow(o,g,3)-85)/300+(pow(o,g,0)-85)/150-(acc>.95?.1:0);
+function resolve(){const {kind,t,x,y,w,g,p,dive}=S.km,o=1-t,[z,acc]=p[0]||[Math.random()*6|0,.4],v=p[1]?p[1][0]%3:Math.random()*3|0,pen=kind=='pen',name=pen?'penalty':'free kick',from=spot(t,x,y),gx=[84,100,116][z%3];S.km=null;S.st[t].sh++;S.st[t].xg+=pen?.75:.1;
+ const high=z<3,miss=acc<(high?.7:.4)+(pen?0:.1)||Math.random()<(1-acc)*.25;
+ const save=(v==z%3?.15+.7*(dive||0)+(pen?0:.1):pen?0:.2)-(acc>.95?.1:0);
  if(!miss&&Math.random()>=save)return score(t,w,[from],gx);
  if(miss){play([from,spot(t,z%3<1?45:155,0)]);S.log.unshift(`${S.min}' ${P[w].name} puts the ${name} ${high?'over':'wide'}`)}
  else{hype(o,20);play([from,spot(t,gx,14),at(o,g,100,16)]);S.log.unshift(`${S.min}' ${P[g].name} saves the ${name} from ${P[w].name}`)}
  give(o,100,250,g)}
-function choose(t,id,role,v){if(S.km&&S.km.id==id&&(role?t!=S.km.t:t==S.km.t))S.km.p[role]=v}
-let kmDone;
-function moment(me_){const k=S.km,el=$('km');if(!k||S.done){el&&el.remove();return}
- if(el&&el.dataset.id==k.id)return;el&&el.remove();
- const shoot=me_==k.t,d=document.createElement('div');d.id='km';d.dataset.id=k.id;
- d.innerHTML=`<h2>${k.kind=='pen'?'PENALTY!':'FREE KICK!'}</h2><p>${safe(P[k.w].name)} v ${safe(P[k.g].name)}</p><div class="goal">${['Top left','Top centre','Top right','Low left','Low centre','Low right'].map((n,z)=>`<button data-z="${z}" aria-label="${n}"><span>${n}</span></button>`).join('')}<svg viewBox="0 0 40 56" aria-hidden="true"><circle cx="20" cy="9" r="7" fill="#c98e66"/><path d="M11 18h18l-2 22H13z" fill="#ffd54a"/><path d="M12 20L2 9M28 20l10-11" stroke="#ffd54a" stroke-width="5" stroke-linecap="round"/><path d="M16 40l-3 15M24 40l3 15" stroke="#222" stroke-width="6"/><circle cx="2" cy="8" r="3" fill="#fff"/><circle cx="38" cy="8" r="3" fill="#fff"/></svg></div><div class="turf"></div>${shoot?`<div class="bar"><i style="left:${50-k.sweet*50}%;width:${k.sweet*100}%"></i><b></b></div><small>Top corners beat keepers but need better timing</small>`:`<small>Guess the exact spot</small>`}`;
- document.body.append(d);buzz([50,50,50]);beep(700,.2);let x=0,done=false;const mark=d.querySelector('b');
- if(mark)(function run(n){if(done||!d.isConnected)return;x=(Math.sin(n/230)+1)/2;mark.style.left=x*97+'%';requestAnimationFrame(run)})(0);
- d.querySelectorAll('button').forEach(b=>b.onclick=()=>{if(done)return;done=true;b.classList.add('on');
-  const off=Math.abs(x-.5),acc=off<=k.sweet/2?1:Math.max(0,1-(off-k.sweet/2)*3),v=[+b.dataset.z,shoot?acc:0],role=shoot?0:1;
-  me_?send(S.ids[0],'pick',[k.id,role,v]):choose(0,k.id,role,v)})}
+// timing bar for takers and keepers: more ability = wider zone and slower marker
+const zoneFor=(a,adj)=>lim(.2+(a-70)/90+adj,.16,.6)*.7,speedFor=a=>lim(130+(a-70)*4,110,250);
+function choose(t,id,role,v){const k=S.km;if(!k||k.id!=id||(role?t==k.t:t!=k.t))return;
+ if(role==2){if(k.stage&&k.dive==null)k.dive=lim(+v||0,0,1)}else if(!k.stage)k.p[role]=v}
+// runs a marker across the bar in element e; returns a function giving the accuracy of a tap now
+function timer_(e,sweet,spd){e.innerHTML=`<div class="bar"><i style="left:${50-sweet*50}%;width:${sweet*100}%"></i><b></b></div>`;
+ let x=0,stop=false;const mark=e.querySelector('b');(function run(n){if(stop||!mark.isConnected)return;x=(Math.sin(n/spd)+1)/2;mark.style.left=x*97+'%';requestAnimationFrame(run)})(0);
+ return()=>{stop=true;const off=Math.abs(x-.5);return off<=sweet/2?1:Math.max(0,1-(off-sweet/2)*3)}}
+function moment(me_){const k=S.km;let d=$('km');if(!k||S.done){d&&d.remove();return}
+ const shoot=me_==k.t,pickIt=(role,v)=>me_?send(S.ids[0],'pick',[k.id,role,v]):choose(0,k.id,role,v);
+ if(!d||d.dataset.id!=k.id){d&&d.remove();d=document.createElement('div');d.id='km';d.dataset.id=k.id;
+  d.innerHTML=`<h2>${k.kind=='pen'?'PENALTY!':'FREE KICK!'}</h2><p>${safe(P[k.w].name)} v ${safe(P[k.g].name)}</p><div class="goal ${shoot?'':'keep'}">${(shoot?['Top left','Top centre','Top right','Low left','Low centre','Low right']:['Left','Centre','Right']).map((n,z)=>`<button data-z="${z}" aria-label="${n}"><span>${n}</span></button>`).join('')}</div><div class="turf"></div><div id="tm" style="width:100%;max-width:420px"></div><small id="tell">${shoot?'Pick your spot while the marker is in the green':'Guess a side'}</small>`;
+  document.body.append(d);buzz([50,50,50]);beep(700,.2);
+  const tap=shoot?timer_(d.querySelector('#tm'),k.sweet,k.spd):null,btns=d.querySelectorAll('.goal button');
+  btns.forEach(b=>b.onclick=()=>{if(d.dataset.done)return;d.dataset.done=1;b.classList.add('on');pickIt(shoot?0:1,[+b.dataset.z,shoot?tap():0])})}
+ if(k.stage&&!shoot&&!d.dataset.dive){d.dataset.dive=1;d.dataset.done=1;const e=d.querySelector('#tm'),tap=timer_(e,k.ks,k.kspd),b=document.createElement('button');b.textContent='Dive!';e.append(b);
+  d.querySelector('#tell').textContent='Right side! Time your dive.';buzz(80);b.onclick=()=>{b.disabled=true;pickIt(2,tap())}}
+ if(k.stage&&shoot)d.querySelector('#tell').textContent='The keeper guessed your side…'}
 let dots={},ball=[100,140],anim=null,t0=0;
 (function draw_(now){requestAnimationFrame(draw_);const cv=$('pitch');if(!cv||!S||!cv.offsetParent)return;
  const c=cv.getContext('2d'),mine=S.ids.indexOf(me.id);c.setTransform(2,0,0,2,0,0);
