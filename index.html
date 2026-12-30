@@ -95,7 +95,7 @@ function report(t){const o=1-t,me_=S.w[t],them=S.w[o],v=(i,k)=>S.plan[i][k].v,ou
  return'Shape is working. No change needed.'}
 // Computer manager: reacts to score, clock, energy and your setup
 function manager(){const d=S.sc[1]-S.sc[0],late=S.min>=65,en=S.on[1].reduce((a,i)=>a+fresh(1,i),0)/S.on[1].length;
- const want={men:d<0&&late?2:d>0&&late?0:1,line:S.plan[0].pass.v==2?0:d<0&&late?2:d>0&&late?0:1,press:en<75?0:d<0?2:1,pass:S.plan[0].press.v==2||(d<0&&S.min>=80)?2:d>0?0:1,shot:S.plan[0].line.v==0?2:1};
+ const want={men:d<0&&late?2:d>0&&late?0:1,line:lv(0,'pass')>.7?0:d<0&&late?2:d>0&&late?0:1,press:en<75?0:d<0?2:1,pass:lv(0,'press')>.7||(d<0&&S.min>=80)?2:d>0?0:1,shot:lv(0,'line')<-.7?2:1};
  const k=Object.keys(want).find(k=>S.plan[1][k].v!=want[k]);if(k)tactic(1,[k,want[k]])}
 
 const KIT={Arsenal:'#e31b23','Man City':'#6cabdd','Real Madrid':'#fff',Barcelona:'#a50044','Atlético':'#cb3524',Milan:'#d0021b',Bayern:'#dc052d',Dortmund:'#fde100',Roma:'#8e1f2f',Liverpool:'#c8102e','Man United':'#da291c',Chelsea:'#034694',PSG:'#1b3a70',Inter:'#0068a8',Juventus:'#ddd',Napoli:'#12a0d7'};
@@ -150,7 +150,7 @@ function buy(i){const p=P[i];if(squad.includes(i))squad=squad.filter(k=>k!=i);
  else if(spent()+p.price>1000)return alert('Not enough budget.');else squad=[...squad,i];
  sel=null;lineup();draw()}
 async function draw(){
- $('nav').innerHTML=['Team','Transfers','1v1','Ranking'].map(t=>`<button class="${t==tab?'on':''}" onclick="tab='${t}';draw()">${t}</button>`).join('');
+ $('nav').innerHTML=['Team','Transfers','1v1','Leagues'].map(t=>`<button class="${t==tab?'on':''}" onclick="tab='${t}';draw()">${t}</button>`).join('');
  const at=tab,m=$('main');document.body.className='t-'+at+(at=='Team'||(at=='1v1'&&S)?' fit':'');m.classList.toggle('enter',at!=lastTab);lastTab=at;
  if(at=='Team'){m.innerHTML=`<div class="row"><b>${me.username}</b><select aria-label="Formation" onchange="form=this.value;lineup();draw()">${['4-3-3','4-4-2','3-5-2','3-4-3','4-5-1','5-3-2','5-4-1'].map(f=>`<option ${f==form?'selected':''}>${f}</option>`).join('')}</select><button onclick="save()">Save team</button></div>
  <div class="pitch">${['F','M','D','G'].map(p=>`<div class="line">${xi.filter(i=>P[i].pos==p).map(chip).join('')}</div>`).join('')}</div>
@@ -158,9 +158,16 @@ async function draw(){
  <div class="info">${sel!==null?`<b>${P[sel].name}</b>, ${P[sel].club}. ${(P[sel].pos=='G'?['Ref','Han','Pas','Pos','Dis','Fit']:['Att','Cre','Pas','Def','Dis','Fit']).map((l,j)=>l+' '+P[sel].a[j]).join(', ')}`:squad.length<15?'Buy 15 players in Transfers first.':'Bottom row is your bench. Tap a starter, then a sub in the same position.'}</div>`}
  else if(at=='Transfers'){m.innerHTML=`<div class="top"><h3>${1000-spent()} points left, ${squad.length}/15 players</h3>${Object.keys(Q).map(p=>`<button class="${p==filter?'on':''}" onclick="filter='${p}';draw()">${{G:'GK',D:'DEF',M:'MID',F:'FWD'}[p]} ${squad.filter(i=>P[i].pos==p).length}/${Q[p]}</button> `).join('')}</div>
  ${Object.values(P).filter(p=>p.pos==filter).sort((a,b)=>b.ovr-a.ovr).map(p=>`<div class="row"><span class="buy"><span class="rt ${tier(p.ovr)}">${p.ovr}</span>${avatar(p.name,p.pos)}</span><span style="flex:1">${p.name}<br><small>${p.club}, costs ${p.price}</small></span><button onclick="buy(${p.id})">${squad.includes(p.id)?'Sell':'Buy'}</button></div>`).join('')}<p><button onclick="save()">Save team</button></p>`}
- else if(at=='1v1'){m.innerHTML=`<div id="find"><h3>Live match</h3><input id="q" placeholder="Search username"> <button onclick="find()">Search</button><div id="found"></div><p><button onclick="cpu()">Play the computer</button></p></div><div id="match" hidden><div id="score"></div><div class="mom" title="Momentum"><i></i></div><canvas id="pitch" width="400" height="560"></canvas><div id="now"></div><div id="tac"></div><div id="note"></div><div class="acts"><button onclick="sheet('plan')">Tactics</button><button onclick="sheet('ctl')">Subs</button><button onclick="sheet('log')">Events</button><button id="again" onclick="S=null;draw()" hidden>New match</button></div></div><div id="ctl" class="sheet" hidden></div><div id="plan" class="sheet" hidden></div><div id="log" class="sheet" hidden></div>`;key=null;seen=S?S.log.length:0;list();paint()}
- else{const {data}=await db.from('profiles').select('username,points').order('points',{ascending:false}).limit(100);if(tab!=at)return;
-  m.innerHTML='<h3>Global leaderboard</h3>'+(data||[]).map((r,k)=>`<div class="row"><span>${k+1}. ${r.username}</span><b>${r.points}</b></div>`).join('')}}
+ else if(at=='1v1'){m.innerHTML=`<div id="find"><h3>Live match</h3><input id="q" placeholder="Search username"> <button onclick="find()">Search</button><div id="found"></div><p><button id="seek" onclick="quick()">Find random opponent</button> <button onclick="cpu()">Play the computer</button></p></div><div id="match" hidden><div id="score"></div><div class="mom" title="Momentum"><i></i></div><canvas id="pitch" width="400" height="560"></canvas><div id="now"></div><div id="tac"></div><div id="note"></div><div class="acts"><button onclick="sheet('plan')">Tactics</button><button onclick="sheet('ctl')">Subs</button><button onclick="sheet('log')">Events</button><button id="again" onclick="S=null;draw()" hidden>New match</button></div></div><div id="ctl" class="sheet" hidden></div><div id="plan" class="sheet" hidden></div><div id="log" class="sheet" hidden></div>`;key=null;seen=S?S.log.length:0;list();paint()}
+ else await leagues(m)}
+let comp='duel';
+async function leagues(m){const c=comp,{data:v,error}=await db.rpc('league_view',{c});if(tab!='Leagues'||c!=comp)return;
+ const tabs=[['duel','1v1'],['fantasy','Fantasy']].map(([k,n])=>`<button class="${k==c?'on':''}" onclick="comp='${k}';draw()">${n} league</button>`).join(' ');
+ if(error){m.innerHTML=tabs+`<p>Could not load the league: ${safe(error.message)}. If this is new, run leagues.sql in Supabase.</p>`;return}
+ const duel=c=='duel',days=Math.max(0,Math.ceil((new Date(v.ends)-Date.now())/864e5));
+ m.innerHTML=tabs+`<h3>${v.div} division</h3><p><small>Season ${v.season}, ${days} days left. In divisions of 5 or more, the top fifth goes up and the bottom fifth goes down.</small></p>`+
+  (v.rows.length?v.rows.map((r,k)=>`<div class="row"><span style="flex:1">${k+1}. ${r.mine?'<b>'+safe(r.name)+' (you)</b>':safe(r.name)}${duel?`<br><small>Played ${r.p}: ${r.w} won, ${r.d} drawn, ${r.l} lost, goal difference ${r.gd}</small>`:''}</span><b>${+r.pts} pts</b></div>`).join(''):`<p>${duel?'No results yet. Play a friend to get on the table.':'No full squads yet. Buy 15 players and save your team.'}</p>`)+
+  `<h3>Your trophies</h3>`+(v.trophies.length?v.trophies.map(t=>`<div class="row">🏆 ${safe(t)}</div>`).join(''):'<p>None yet.</p>')}
 let lobby,online={},pending,S,timer,key,found=[];
 const send=(to,type,data)=>lobby.send({type:'broadcast',event:'msg',payload:{to,from:me.id,type,data}});
 const team=()=>({name:me.username,squad,xi});
@@ -168,11 +175,12 @@ const valid=t=>t&&t.xi.length==11&&t.squad.every(i=>P[i]);
 const safe=t=>String(t).replace(/[<>&"]/g,'');
 function connect(){lobby=db.channel('lobby',{config:{presence:{key:me.id}}});
  lobby.on('presence',{event:'sync'},()=>{online=lobby.presenceState();list();
-  if(S&&!S.done&&S.ids.some(i=>i!=me.id&&i!='cpu'&&!online[i])){clearInterval(timer);S.min=90;S.done=1;S.km=null;S.log.unshift('Match abandoned: your friend went offline.');paint()}})
+  if(S&&!S.done&&S.ids.some(i=>i!=me.id&&i!='cpu'&&!online[i])){clearInterval(timer);S.min=90;S.done=1;S.ab=Date.now();S.km=null;S.log.unshift('Match abandoned: your friend went offline.');paint()}})
  .on('broadcast',{event:'msg'},({payload:m})=>{if(m.to!=me.id)return;const busy=S&&!S.done;
+  if(m.type=='matched'&&searching&&!busy&&valid(team())){stopSeek();pending=m.from;S=null;tab='1v1';draw();send(m.from,'accept',team())}
   if(m.type=='invite'&&!busy&&valid(m.data)&&valid(team())&&confirm(safe(m.data.name)+' challenges you. Play now?')){pending=m.from;S=null;tab='1v1';draw();send(m.from,'accept',team())}
-  if(m.type=='accept'&&!busy&&m.from==pending&&valid(m.data))kickoff(m.from,m.data);
-  if(m.type=='state'&&(m.from==pending||S&&S.ids[0]==m.from)){S=m.data;pending=null;paint()}
+  if(m.type=='accept'&&!busy&&m.from==pending&&valid(m.data)){if(searching)stopSeek();kickoff(m.from,m.data);if(S&&S.mid)db.rpc('beat',{m:S.mid,opp:m.from}).then()}
+  if(m.type=='state'&&(m.from==pending||S&&S.ids[0]==m.from)){if(m.data.mid&&(!S||S.mid!=m.data.mid))db.rpc('beat',{m:m.data.mid,opp:m.from}).then();S=m.data;pending=null;paint()}
   if(m.type=='tac'&&busy&&Array.isArray(m.data)&&S.ids[1]==m.from)tactic(1,m.data);
   if(m.type=='pick'&&busy&&S.ids[1]==m.from)choose(1,...m.data);
   if(m.type=='sub'&&busy&&S.ids[1]==m.from)sub(1,...m.data)})
@@ -180,11 +188,25 @@ function connect(){lobby=db.channel('lobby',{config:{presence:{key:me.id}}});
 async function find(){const q=$('q').value.toLowerCase().replace(/[^a-z0-9_]/g,'');const {data}=await db.from('profiles').select('id,username').ilike('username','%'+q+'%').neq('id',me.id).limit(8);found=data||[];list();if(!found.length)$('found').textContent='No player by that name.'}
 function list(){if($('found'))$('found').innerHTML=found.map(r=>`<div class="row">${r.username}${online[r.id]?`<button onclick="invite('${r.id}')">Challenge</button>`:'<small>offline</small>'}</div>`).join('')}
 function invite(id){if(!valid(team()))return alert('Build and save your team first.');if(S&&!S.done)return;pending=id;send(id,'invite',team());alert('Challenge sent. Stay on this screen.')}
+let searching=0;
+async function seek(){if(!searching)return;const run=searching;const {data:o,error}=await db.rpc('find_match');if(run!=searching)return;
+ if(error){stopSeek();return alert(error.message)}
+ if(o){pending=o;send(o,'matched')}
+ searching=setTimeout(()=>{if(S&&!S.done)return stopSeek();pending=null;seek()},o?8000:3000);seekLabel()}
+function seekLabel(){const b=$('seek');if(b)b.textContent=searching?'Searching… tap to cancel':'Find random opponent'}
+function stopSeek(){clearTimeout(searching);searching=0;db.rpc('leave_queue').then();seekLabel()}
+function quick(){if(searching)return stopSeek();if(!valid(team()))return alert('Build and save your team first.');if(S&&!S.done)return;searching=1;seekLabel();seek()}
+// ping while a match runs; claim the win if the other player has gone
+setInterval(()=>{const m=S;if(!m||!m.mid||m.cpu||(m.done&&!m.ab))return;const t=m.ids.indexOf(me?.id);if(t<0)return;
+ db.rpc('beat',{m:m.mid,opp:m.ids[1-t]}).then();
+ if(m.ab&&!m.claimed&&Date.now()-m.ab>35000){db.rpc('claim_forfeit',{m:m.mid}).then(({data})=>{if(data=='counted'){m.claimed=1;m.log.unshift('Your opponent left. League result: 3-0 to you.');paint()}})}},8000);
 function cpu(){if(!valid(team()))return alert('Build and save your team first.');
- const all=Object.values(P).sort(()=>Math.random()-.5),pick=(p,n)=>all.filter(q=>q.pos==p).slice(0,n).map(q=>q.id),xi2=[...pick('G',1),...pick('D',4),...pick('M',3),...pick('F',3)];
- kickoff('cpu',{name:'CPU',squad:xi2,xi:xi2})}
+ const avg=l=>l.reduce((a,k)=>a+P[k].ovr,0)/l.length;let w=0;try{w=+localStorage.flfStreak||0}catch(e){}
+ const edge=Math.min(w,5)*.5,aim=avg(xi)+edge;let xi2,best=99;
+ for(let r=0;r<400;r++){const all=Object.values(P).sort(()=>Math.random()-.5),pick=(p,n)=>all.filter(q=>q.pos==p).slice(0,n).map(q=>q.id),c=[...pick('G',1),...pick('D',4),...pick('M',3),...pick('F',3)],gap=Math.abs(avg(c)-aim);if(gap<best){best=gap;xi2=c}}
+ kickoff('cpu',{name:'CPU',squad:xi2,xi:xi2});S.log.unshift(edge?`Win streak ${w}: the computer fields a stronger side (+${edge} rating)`:'Kick off.');paint()}
 function kickoff(id,o){const T=[team(),o];pending=null;
- S={ids:[me.id,id],n:T.map(t=>safe(t.name)),on:T.map(t=>[...t.xi]),role:T.map(t=>t.xi.map(i=>P[i].pos)),bench:T.map(t=>t.squad.filter(i=>!t.xi.includes(i))),since:{},min:0,wait:0,used:[[],[]],plan:[newPlan(),newPlan()],w:[{pos:0,shots:0,lost:0},{pos:0,shots:0,lost:0}],note:['',''],h:[20,20],tired:[0,0],fire:[0,0],cpu:id=='cpu',combo:0,lg:null,st:[{sh:0,xg:0,pos:0},{sh:0,xg:0,pos:0}],ball:{t:0,p:T[0].xi[T[0].xi.length-4],x:100,y:140},kid:0,y:{},sc:[0,0],log:[],pid:0,play:null,last:null,};
+ S={mid:crypto.randomUUID(),ids:[me.id,id],n:T.map(t=>safe(t.name)),on:T.map(t=>[...t.xi]),role:T.map(t=>t.xi.map(i=>P[i].pos)),bench:T.map(t=>t.squad.filter(i=>!t.xi.includes(i))),since:{},min:0,wait:0,used:[[],[]],plan:[newPlan(),newPlan()],paid:[0,0],w:[{pos:0,shots:0,lost:0},{pos:0,shots:0,lost:0}],note:['',''],h:[20,20],tired:[0,0],fire:[0,0],cpu:id=='cpu',combo:0,lg:null,st:[{sh:0,xg:0,pos:0},{sh:0,xg:0,pos:0}],ball:{t:0,p:T[0].xi[T[0].xi.length-4],x:100,y:140},kid:0,y:{},sc:[0,0],log:[],pid:0,play:null,last:null,};
  tab='1v1';draw();clearInterval(timer);timer=setInterval(tick,1500)}
 const fresh=(t,i)=>Math.round(-S.tired[t]+100*(1-Math.max(0,S.min-Math.max(45,S.since[t+'-'+i]||0))*(110-P[i].a[5])/4000));
 const push=()=>{if(!S.cpu)send(S.ids[1],'state',S);paint()};
@@ -200,11 +222,13 @@ function moment_({kind,t,x,y}){const o=1-t,w=S.on[t].includes(S.ball.p)&&kind=='
  S.km={id:++S.kid,kind,t,x,y,w,g,left:5,p:[null,null],sweet:lim(.2+(pow(t,w,0)-70)/90+(kind=='pen'?.1:-.04),.16,.6)};
  if(S.cpu)S.km.p[t==1?0:1]=[Math.random()*6|0,t==1?rnd(.45,1):0];
  play([spot(t,x,y),spot(t,x,y)])}
-function score(t,w,n,x){S.sc[t]++;S.lg={t,min:S.min};hype(1-t,25);S.log.unshift(`${S.min}' GOAL ${P[w].name} (${S.n[t]})`);play([...n,spot(t,x??rnd(86,114),-2)]);give(1-t)}
+function score(t,w,n,x){S.sc[t]++;S.lg={t,min:S.min};hype(1-t,25);S.log.unshift(`${S.min}' GOAL ${P[w].name} (${S.n[t]})`);play([...n,spot(t,x??rnd(86,114),-2)]);
+ const hit=Object.entries(S.plan[t]).find(([k,c])=>c.at>0&&!c.paid&&S.min-c.at>=4&&S.min-c.at<=15);
+ if(hit){const[k,c]=hit;c.paid=1;S.paid[t]++;S.log.unshift(`${S.min}' ${S.n[t]}: scored ${S.min-c.at} minutes after switching ${TAC[k][0].toLowerCase()} to ${TAC[k][c.v+1].toLowerCase()}`)}give(1-t)}
 function shoot(n){const {t,p,x,y}=S.ball,o=1-t,g=part(o,'G')[0],fire=S.fire[t];S.fire[t]=0;
  let q=(y<50?.19:y<90?.08:.03)*(Math.abs(x-100)>55?.6:1)+(pow(t,p,0)-pow(o,g,0))/200+Math.min(S.combo,6)*.02+(fire?.2:0);
- const deep=lv(o,'line'),sh=lv(t,'shot');q*=1+(deep<0?deep*.18:deep*(.08+Math.max(0,lv(t,'pass'))*.07));
- q*=(1+lv(o,'men')*.1)*(1+lv(t,'men')*.12)*(1+Math.min(0,lv(o,'press'))*.12);q*=sh<0?1-sh*.12:1+sh*.02;q=lim(q,.02,.85);S.w[t].shots++;S.st[t].sh++;S.st[t].xg+=q;hype(t,6);
+ const deep=lv(o,'line'),sh=lv(t,'shot');q*=1+(deep<0?deep*.18:deep*(.04+Math.max(0,lv(t,'pass'))*.03));
+ q*=(1+lv(o,'men')*.05)*(1+lv(t,'men')*(lv(t,'men')>0?.2:.12))*(1+Math.min(0,lv(o,'press'))*.12);q*=sh<0?1-sh*.12:1+sh*.02;q=lim(q,.02,.85);S.w[t].shots++;S.st[t].sh++;S.st[t].xg+=q;hype(t,6);
  if(Math.random()<q)return score(t,p,n);
  const r=Math.random();
  if(r<.45){hype(o,10);S.log.unshift(`${S.min}' ${P[g].name} stops the shot from ${P[p].name}`);
@@ -215,7 +239,7 @@ function shoot(n){const {t,p,x,y}=S.ball,o=1-t,g=part(o,'G')[0],fire=S.fire[t];S
 function action(n){let {t,p,x,y}=S.ball;const o=1-t;if(!S.on[t].includes(p))p=S.ball.p=any(part(t,'M'));
  const d=any(part(o,y>190?'F':y>95?'M':'D')),men=lv(t,'men'),dir=lv(t,'pass'),sh=lv(t,'shot'),press=lv(o,'press'),line=lv(o,'line'),tk=lv(o,'tackle');
  const bite=Math.max(press,press*.35)*(y>140?1.15:.5),lose=()=>{if(y>140)S.w[t].lost++;hype(o,6);give(o,200-x,280-y,d);n.push(at(o,d,200-x,280-y));return false};
- if(Math.random()<(y<150?Math.max(0,sh)*.12:0)+(y<60?.5:y<95?.18:y<135?.02:0)+(y<135?men*.04+Math.min(0,sh)*.04:0)){shoot(n);return true}
+ if(Math.random()<(y<150?Math.max(0,sh)*.12:0)+(y<60?.5:y<95?.18:y<135?.02:0)+(y<135?men*(men>0?.075:.04)+Math.min(0,sh)*.04:0)){shoot(n);return true}
  if(Math.random()<.28){
   if(Math.random()<.19+Math.max(0,85-P[d].a[4])/300+tk*.11+Math.max(0,press)*.03){n.push(at(t,p,x,y),at(o,d,200-x,280-y));play(n);S.log.unshift(`${S.min}' FOUL by ${P[d].name}`);
    if(Math.random()<.2+tk*.15){const k=o+'-'+d;S.y[k]=(S.y[k]||0)+1;
@@ -224,8 +248,8 @@ function action(n){let {t,p,x,y}=S.ball;const o=1-t;if(!S.on[t].includes(p))p=S.
   if(Math.random()<lim(.6+(pow(t,p,1)-pow(o,d,3))/90-bite*.08-tk*.07,.2,.9)){x=lim(x+rnd(-30,30),16,184);y=Math.max(20,y-rnd(15,38));hype(t,4);S.ball={t,p,x,y};n.push(at(t,p,x,y));return false}}
  else{const mate=any(part(t,y>200?(men>0||dir>0?'M':'D'):y>110?'M':'F').filter(i=>i!=p));
   // Direct balls punish a high line and die against a deep one
-  const over=Math.max(0,dir),far=Math.max(5,rnd(10,45)+men*5+dir*12+over*line*11);
-  const ok=.86+(pow(t,p,2)-pow(o,d,3))/160-far/700-men*.008-Math.min(0,dir)*.05+over*line*.045-bite*.09*(1-dir*.5)-Math.max(0,dir)*.045-tk*.02-Math.max(0,line)*(1-over)*.03-Math.min(0,line)*.035;
+  const over=Math.max(0,dir),far=Math.max(5,rnd(10,45)+men*5+dir*12+over*line*4);
+  const ok=.86+(pow(t,p,2)-pow(o,d,3))/160-far/700-men*.008-Math.min(0,dir)*.05+over*line*.025-bite*.09*(1-dir*.5)-Math.max(0,dir)*.045-tk*.02-Math.max(0,line)*(1-over)*.03-Math.min(0,line)*.035;
   if(mate!==undefined&&Math.random()<lim(ok,.4,.97)){
    x=y-far<70?rnd(50,150):rnd(20,180);y=Math.max(22,y-far);S.ball={t,p:mate,x,y};hype(t,2);n.push(at(t,mate,x,y));
    if(++S.combo==5){hype(t,12);S.log.unshift(`${S.min}' ${S.n[t]} string 5 passes together`)}return false}}
@@ -233,7 +257,7 @@ function action(n){let {t,p,x,y}=S.ball;const o=1-t;if(!S.on[t].includes(p))p=S.
 function tick(){if(S.wait){S.wait--;return push()}
  if(S.km){if(--S.km.left>0&&!(S.km.p[0]&&S.km.p[1]))return push();resolve();return after()}
  if(S.next){const k=S.next;S.next=null;moment_(k);return push()}
- S.min++;for(const i of[0,1])S.tired[i]=Math.max(0,S.tired[i]+lv(i,'press')*.13+lv(i,'men')*.08+Math.max(0,lv(i,'line'))*.06);
+ S.min++;for(const i of[0,1])S.tired[i]=Math.max(0,S.tired[i]+lv(i,'press')*.13+lv(i,'men')*.05+Math.max(0,lv(i,'line'))*.06);
  if(S.cpu&&S.min%7==0)manager();
  const b=S.ball;S.st[b.t].pos++;S.w[b.t].pos++;S.poss=b.t;S.mom=Math.round(100*S.st[0].pos/(S.st[0].pos+S.st[1].pos));
  const n=[at(b.t,b.p,b.x,b.y)];let end=false;for(let i=0;i<2&&!end;i++)end=action(n);
@@ -241,7 +265,8 @@ function tick(){if(S.wait){S.wait--;return push()}
 function after(){if(S.min==45&&!S.half&&!S.next){S.half=1;S.wait=12;give(1);S.log.unshift('Half time. Make your changes.')}
  if(S.min>=90&&!S.next&&!S.done){clearInterval(timer);S.done=1;
   if(S.cpu){let w=0;try{w=+localStorage.flfStreak||0;w=S.sc[0]>S.sc[1]?w+1:0;localStorage.flfStreak=w}catch(e){}S.log.unshift(`Win streak: ${w}`)}
-  S.log.unshift('Full time.')}push()}
+  for(const i of[0,1]){const o=1-i,r=lim(6+(S.sc[i]-S.sc[o])*.9+(S.st[i].xg-S.st[o].xg)*.5+S.paid[i]*.5,1,10);S.log.unshift(`${S.n[i]} manager rating ${r.toFixed(1)}/10`)}
+  S.log.unshift(`Full time. ${S.sc[0]}-${S.sc[1]}`)}push()}
 function resolve(){const {kind,t,x,y,w,g,p}=S.km,o=1-t,[z,acc]=p[0]||[Math.random()*6|0,.4],v=p[1]?p[1][0]:Math.random()*6|0,pen=kind=='pen',name=pen?'penalty':'free kick',from=spot(t,x,y),gx=[84,100,116][z%3];S.km=null;S.st[t].sh++;S.st[t].xg+=pen?.75:.1;
  const high=z<3,miss=acc<(high?.6:.3)+(pen?0:.1);
  let save=v==z?(high?.6:.85):v%3==z%3?.35:pen?0:high?.2:.4;
@@ -301,11 +326,14 @@ function reveal(){if(tab!='1v1'||!S||!$('score'))return;const t=S.ids.indexOf(me
  $('log').innerHTML='<button onclick="sheet()">Close</button>'+`<p>${S.st.map((q,i)=>`${safe(S.n[i])}: ${+q.sh} shots, ${q.xg.toFixed(1)} xG`).join('<br>')}</p>`+S.log.map(l=>`<div>${safe(l)}</div>`).join('');
  $('now').textContent=S.log[0]||'';$('again').hidden=!S.done;
  if(S.log.length>seen){const f=S.log.slice(0,S.log.length-seen),l=f.find(x=>x.includes('GOAL'))||f.find(x=>/PENALTY|FREE KICK|RED CARD|VAR over|saves the|time|abandoned/.test(x));if(l)fx(l);seen=S.log.length}}
-function paint(){if(tab!='1v1'||!S||!$('score'))return;const t=S.ids.indexOf(me.id);
+const reported=new Set();
+async function report_(){const m=S;if(!m||!m.done||m.ab||m.cpu||!m.mid||reported.has(m.mid))return;const t=m.ids.indexOf(me.id);if(t<0)return;reported.add(m.mid);
+ const {error}=await db.rpc('report_match',{m:m.mid,opp:m.ids[1-t],my:m.sc[t],theirs:m.sc[1-t]});if(error){reported.delete(m.mid);console.warn(error.message)}}
+function paint(){if(S)report_();if(tab!='1v1'||!S||!$('score'))return;const t=S.ids.indexOf(me.id);
  $('find').hidden=true;$('match').hidden=false;document.body.classList.add('fit');
  if(S.play&&revId!=S.ids.join()+S.play.id){revId=S.ids.join()+S.play.id;revAt=Date.now()+1050}
  clearTimeout(revT);revT=setTimeout(reveal,Math.max(0,revAt-Date.now()));
- tacBar(t);$('note').textContent=S.note[t]?'Assistant: '+S.note[t]:'';moment(t);
+ tacBar(t);$('note').textContent=S.done?S.log.find(l=>l.startsWith(S.n[t]+' manager'))||'':S.note[t]?'Assistant: '+S.note[t]:'';moment(t);
  const k=S.on[t]+'|'+S.bench[t]+'|'+Math.floor(S.min/10)+(S.min>=90);if(k==key)return;
  const a=$('out')&&$('out').value,b=$('inn')&&$('inn').value;key=k;
  const opt=(l,v)=>l.map(i=>`<option value="${i}" ${i==v?'selected':''}>${P[i].name} (${P[i].pos}, energy ${fresh(t,i)}%)</option>`).join('');
