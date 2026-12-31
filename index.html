@@ -481,9 +481,11 @@ setInterval(()=>{if(!snd)return;const playing=!!(S&&!S.done);
  if(on&&bed&&!bedNode)bedNode=clip('crowd',.4,true);if(!on&&bedNode){bedNode.stop();bedNode=null}
  if(on&&ac.currentTime>nextChant){if(nextChant)chant();nextChant=ac.currentTime+18+Math.random()*20}if(!on)nextChant=0;
  if(playing||mode()!='all')music.pause();else if(music.paused&&SONGS.length)music.play().catch(()=>{})},300);
-const soundBtn=document.createElement('button'),label=()=>soundBtn.textContent={all:'🔊 Music + sound',sfx:'🔉 Sound only',off:'🔇 Muted'}[mode()];
-soundBtn.style.cssText='position:fixed;right:8px;bottom:calc(70px + env(safe-area-inset-bottom,0px));z-index:20;font-size:12px;padding:6px 10px;width:auto';
-soundBtn.onclick=()=>{localStorage.flfSound={all:'sfx',sfx:'off',off:'all'}[mode()];label()};label();document.body.append(soundBtn);
+// the sound button sits inside the bottom bar, so it never covers anything
+const soundBtn=document.createElement('button'),label=()=>{soundBtn.textContent={all:'🔊',sfx:'🔉',off:'🔇'}[mode()];soundBtn.title={all:'Music and sound',sfx:'Sound only',off:'Muted'}[mode()];soundBtn.setAttribute('aria-label',soundBtn.title)};
+soundBtn.style.cssText='flex:0 0 44px';
+soundBtn.onclick=()=>{localStorage.flfSound={all:'sfx',sfx:'off',off:'all'}[mode()];label()};label();
+const bar=$('nav'),keep=()=>{if(soundBtn.parentNode!=bar)bar.append(soundBtn)};keep();new MutationObserver(keep).observe(bar,{childList:true});
 // browsers only allow sound after the first tap
 document.addEventListener('pointerdown',()=>{try{audio();ac.resume()}catch(e){}});
 document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
