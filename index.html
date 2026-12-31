@@ -420,7 +420,7 @@ function paint(){if(S)report_();if(tab!='1v1'||!S||!$('score'))return;const t=S.
  $('ctl').innerHTML='<button onclick="sheet()">Close</button>'+(!S.done&&S.bench[t].length?`<p>Off <select id="out">${opt(S.on[t],a)}</select></p><p>On <select id="inn">${opt(S.bench[t],b)}</select> <button onclick="change()">Substitute</button></p>`:'<p>No substitutes available.</p>')}
 init();
 // ---- Music and match sounds. Put your files next to index.html; list your songs here ----
-const SONGS=['audio/song1.mp3','audio/song2.mp3','audio/song3.mp3'];
+const SONGS=['audio/song1.opus','audio/song2.opus','audio/song3.opus'];
 // optional: audio/goal.mp3, save.mp3, whistle.mp3, kick.mp3. A built-in sound plays if one is missing
 const clips={},music=new Audio();let song=0;music.volume=.35;
 for(const n of['goal','save','whistle','kick']){const a=new Audio('audio/'+n+'.mp3');a.oncanplaythrough=()=>clips[n]=a}
