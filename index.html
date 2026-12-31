@@ -159,17 +159,28 @@ function setFormation(v){form=v;sel=null;lineup();draw()}
 const spent=()=>squad.reduce((s,i)=>s+P[i].price,0);
 const need=()=>{const [D,M,F]=form.split('-').map(Number);return{G:1,D,M,F}};
 function lineup(){const n=need();xi=Object.keys(n).flatMap(p=>squad.filter(i=>P[i].pos==p).sort((a,b)=>P[b].ovr-P[a].ovr).slice(0,n[p]))}
+let budget=1000;
+// two squads: squad/xi/form hold the one on screen, "other" holds the second
+let side='duel',other={squad:[],xi:[],form:'4-3-3'};
+const limit=()=>side=='duel'?budget:1000;
+function swap(){const o=other;other={squad,xi,form};({squad,xi,form}=o);side=side=='duel'?'fantasy':'duel';sel=null}
+function setMode(m){if(m!=side)swap();draw()}
+function copySquad(){if(!other.squad.length)return alert('Your other squad is empty.');if(squad.length&&!confirm('Replace this squad with a copy of the other one?'))return;
+ squad=[...other.squad];xi=[...other.xi];form=other.form;sel=null;draw();if(spent()>limit())alert('Copied, but it is over this budget. Sell players before saving.')}
+const switcher=()=>`<div class="row">${[['duel','1v1 squad'],['fantasy','Fantasy squad']].map(([k,n])=>`<button class="${k==side?'on':''}" onclick="setMode('${k}')">${n}</button>`).join('')}<button onclick="copySquad()">Copy other</button></div>`;
+async function loadBudget(){const {data}=await db.rpc('my_budget');if(data)budget=data}
 async function init(){
  if(URL_.startsWith('PASTE'))return $('main').textContent='Setup needed: run setup.sql in Supabase, then paste your project URL and anon key into config.js.';
  db=supabase.createClient(URL_,KEY);
  const {data:{session}}=await db.auth.getSession();
  if(!session)return $('main').innerHTML='<h1>Five Leagues Fantasy</h1><p><input id="u" placeholder="Username" autocapitalize="off"></p><p><input id="p" type="password" placeholder="Password (6+)"></p><button onclick="auth(\'signInWithPassword\')">Log in</button> <button onclick="auth(\'signUp\')">Create account</button>';
+ await loadBudget();
  const [a,b]=await Promise.all([db.from('players').select('*'),db.from('profiles').select('*').eq('id',session.user.id).single()]);
  if(a.error||b.error){const e=a.error||b.error;$('main').textContent='Could not load: '+(e.code||'')+' '+e.message+' (server: '+URL_+') ';const o=document.createElement('button');o.textContent='Log out and retry';o.onclick=async()=>{await db.auth.signOut({scope:'local'});location.reload()};$('main').append(o);return}
- a.data.forEach(p=>P[p.id]=p);me=b.data;squad=me.squad;xi=me.xi;form=me.formation;connect();draw()}
+ a.data.forEach(p=>P[p.id]=p);me=b.data;squad=me.squad;xi=me.xi;form=me.formation;other={squad:me.fsquad||[],xi:me.fxi||[],form:me.fform||'4-3-3'};connect();draw()}
 async function auth(fn){const u=$('u').value.trim().toLowerCase();if(!/^[a-z0-9_]{3,16}$/.test(u))return alert('Username: 3–16 letters, numbers or _');
  const {error}=await db.auth[fn]({email:u+'@flf-players.com',password:$('p').value});error?alert(error.message):init()}
-async function save(){const {error}=await db.rpc('save_team',{s:squad,x:xi,f:form});alert(error?error.message:'Team saved')}
+async function save(){const {error}=await db.rpc(side=='duel'?'save_team':'save_fantasy',{s:squad,x:xi,f:form});alert(error?error.message:'Team saved')}
 function tap(i){if(sel===null||sel===i)sel=sel===i?null:i;else{const a=xi.includes(sel),b=xi.includes(i);
  if(a!=b&&P[sel].pos==P[i].pos){xi=xi.map(k=>k==sel?i:k==i?sel:k);sel=null}else sel=i}draw()}
 const chip=i=>`<button class="chip ${P[i].pos} ${sel===i?'on':''}" onclick="tap(${i})"><span class="rt ${tier(P[i].ovr)}">${P[i].ovr}</span>${avatar(P[i].name,P[i].pos)}<br>${P[i].name}</button>`;
@@ -182,30 +193,31 @@ function cup(d){const k=['Bronze','Silver','Gold','Elite'].indexOf(d),[c,dk]=[['
  return `<svg viewBox="0 0 60 64" class="cup" aria-label="${d} cup"><g stroke="#140c06" stroke-width="2.5" stroke-linejoin="round">${k>2?`<path d="M16 26L1 8l4 26zM44 26L59 8l-4 26z" fill="${dk}"/>`:''}<path d="M14 14H6q0 17 14 19M46 14h8q0 17-14 19" fill="none" stroke="${dk}" stroke-width="5"/><path d="M13 9h34q0 30-17 34Q13 39 13 9z" fill="${c}"/><path d="M26 42h8v9h-8z" fill="${dk}"/><path d="M17 51h26l3 11H14z" fill="${c}"/><ellipse cx="30" cy="9" rx="17" ry="4" fill="${dk}"/>${k>0?`<path d="M30 ${16}l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" fill="${k>2?'#5ff':'#fff'}" stroke-width="1.5"/>`:''}</g><path d="M18 15q1 15 7 22" fill="none" stroke="#fff" stroke-width="3" opacity=".5"/></svg>`}
 function buy(i){const p=P[i];if(squad.includes(i))squad=squad.filter(k=>k!=i);
  else if(squad.filter(k=>P[k].pos==p.pos).length>=Q[p.pos])return alert('That position is full. Sell someone first.');
- else if(spent()+p.price>1000)return alert('Not enough budget.');else squad=[...squad,i];
+ else if(spent()+p.price>limit())return alert('Not enough budget.');else squad=[...squad,i];
  sel=null;lineup();draw()}
 async function draw(){
+ if(tab!='Team'&&tab!='Transfers'&&side!='duel')swap();
  $('nav').innerHTML=['Team','Transfers','1v1','Leagues'].map(t=>`<button class="${t==tab?'on':''}" onclick="tab='${t}';draw()">${t}</button>`).join('');
  const at=tab,m=$('main');document.body.className='t-'+at+(at=='Team'||(at=='1v1'&&S)?' fit':'');m.classList.toggle('enter',at!=lastTab);lastTab=at;
- if(at=='Team'){m.innerHTML=`<div class="row"><b>${me.username}</b><select aria-label="Formation" onchange="setFormation(this.value)">${['4-3-3','4-4-2','3-5-2','3-4-3','4-5-1','5-3-2','5-4-1'].map(f=>`<option ${f==form?'selected':''}>${f}</option>`).join('')}</select><button onclick="save()">Save team</button><button onclick="preset()">Tactics</button></div>
+ if(at=='Team'){m.innerHTML=switcher()+`<div class="row"><b>${me.username}</b><select aria-label="Formation" onchange="setFormation(this.value)">${['4-3-3','4-4-2','3-5-2','3-4-3','4-5-1','5-3-2','5-4-1'].map(f=>`<option ${f==form?'selected':''}>${f}</option>`).join('')}</select><button onclick="save()">Save team</button><button onclick="preset()">Tactics</button></div>
  <div class="pitch">${['F','M','D','G'].map(p=>`<div class="line">${xi.filter(i=>P[i].pos==p).map(chip).join('')}</div>`).join('')}</div>
  <div class="line">${squad.filter(i=>!xi.includes(i)).map(chip).join('')}</div>
  <div class="info">${sel!==null?`<button onclick="card(${sel})">View card</button> <b>${P[sel].name}</b>, ${P[sel].club}. ${(P[sel].pos=='G'?['Ref','Han','Pas','Pos','Dis','Fit']:['Att','Cre','Pas','Def','Dis','Fit']).map((l,j)=>l+' '+P[sel].a[j]).join(', ')}`:squad.length<15?'Buy 15 players in Transfers first.':'Bottom row is your bench. Tap a starter, then a sub in the same position.'}</div>`}
- else if(at=='Transfers'){m.innerHTML=`<div class="top"><h3>${1000-spent()} points left, ${squad.length}/15 players</h3>${Object.keys(Q).map(p=>`<button class="${p==filter?'on':''}" onclick="filter='${p}';draw()">${{G:'GK',D:'DEF',M:'MID',F:'FWD'}[p]} ${squad.filter(i=>P[i].pos==p).length}/${Q[p]}</button> `).join('')}</div>
+ else if(at=='Transfers'){m.innerHTML=switcher()+`<div class="top"><h3>${spent()>limit()?'Over budget by '+(spent()-limit())+': sell players, then save. ':(limit()-spent())+' points left,'} ${squad.length}/15 players</h3>${Object.keys(Q).map(p=>`<button class="${p==filter?'on':''}" onclick="filter='${p}';draw()">${{G:'GK',D:'DEF',M:'MID',F:'FWD'}[p]} ${squad.filter(i=>P[i].pos==p).length}/${Q[p]}</button> `).join('')}</div>
  ${Object.values(P).filter(p=>p.pos==filter).sort((a,b)=>b.ovr-a.ovr).map(p=>`<div class="row"><span class="buy" role="button" tabindex="0" title="View card" onclick="card(${p.id})"><span class="rt ${tier(p.ovr)}">${p.ovr}</span>${avatar(p.name,p.pos)}</span><span style="flex:1">${p.name}<br><small>${p.club}, costs ${p.price}</small></span><button onclick="buy(${p.id})">${squad.includes(p.id)?'Sell':'Buy'}</button></div>`).join('')}<p><button onclick="save()">Save team</button></p>`}
  else if(at=='1v1'){m.innerHTML=`<div id="find"><h3>Live match</h3><input id="q" placeholder="Search username"> <button onclick="find()">Search</button><div id="found"></div><p><button id="seek" onclick="quick()">Find random opponent</button> <button onclick="cpu()">Play the computer</button></p></div><div id="match" hidden><div id="score"></div><div class="mom" title="Momentum"><i></i></div><div id="booth"><figure id="c0"><svg viewBox="0 0 48 56" aria-hidden="true"><path d="M6 56q2-18 18-18t18 18z" fill="#b8323f"/><circle cx="24" cy="25" r="14" fill="#c98e66"/><path d="M9 19q4-15 19-12t12 12l5 3H9z" fill="#4a5240"/><circle cx="19" cy="24" r="2"/><circle cx="29" cy="24" r="2"/><ellipse class="mouth" cx="24" cy="35" rx="4" ry="1.2" fill="#411"/><path d="M13 33q5-7 11-3q6-4 11 3q-7 2-11-1q-4 3-11 1z" fill="#ddd"/><path d="M40 56V42" stroke="#aaa" stroke-width="2"/><rect x="36" y="33" width="8" height="12" rx="4" fill="#888"/></svg><figcaption>Joe</figcaption></figure><div id="now" aria-live="polite"></div><figure id="c1"><svg viewBox="0 0 48 56" aria-hidden="true"><path d="M6 56q2-18 18-18t18 18z" fill="#14808a"/><g fill="#2b1b14"><circle cx="13" cy="20" r="8"/><circle cx="19" cy="11" r="8"/><circle cx="30" cy="11" r="8"/><circle cx="36" cy="21" r="8"/></g><circle cx="24" cy="26" r="13" fill="#8d5a3b"/><g fill="none" stroke="#ffd54a" stroke-width="1.6"><circle cx="18" cy="25" r="5"/><circle cx="30" cy="25" r="5"/><path d="M23 25h2"/></g><circle cx="18" cy="25" r="1.6"/><circle cx="30" cy="25" r="1.6"/><ellipse class="mouth" cx="24" cy="34" rx="4" ry="1.5" fill="#3a0d12"/><path d="M10 27q0-23 28 0M10 27q1 10 11 10" fill="none" stroke="#e8e8e8" stroke-width="2"/><rect x="7" y="23" width="5" height="10" rx="2" fill="#e8e8e8"/><rect x="36" y="23" width="5" height="10" rx="2" fill="#e8e8e8"/></svg><figcaption>Nia</figcaption></figure></div><canvas id="pitch" width="400" height="560"></canvas><div id="tac"></div><div id="note"></div><div class="acts"><button onclick="sheet('plan')">Tactics</button><button onclick="sheet('ctl')">Subs</button><button onclick="sheet('log')">Events</button><button id="again" onclick="S=null;draw()" hidden>New match</button></div></div><div id="ctl" class="sheet" hidden></div><div id="plan" class="sheet" hidden></div><div id="log" class="sheet" hidden></div>`;key=null;seen=S?S.log.length:0;list();paint()}
  else await leagues(m)}
 let comp='duel';
-async function leagues(m){const c=comp,{data:v,error}=await db.rpc('league_view',{c});if(tab!='Leagues'||c!=comp)return;
+async function leagues(m){const c=comp,{data:v,error}=await db.rpc('league_view',{c});if(tab!='Leagues'||c!=comp)return;loadBudget();
  const tabs=[['duel','1v1'],['fantasy','Fantasy']].map(([k,n])=>`<button class="${k==c?'on':''}" onclick="comp='${k}';draw()">${n} league</button>`).join(' ');
  if(error){m.innerHTML=tabs+`<p>Could not load the league: ${safe(error.message)}. If this is new, run leagues.sql in Supabase.</p>`;return}
  const duel=c=='duel',days=Math.max(0,Math.ceil((new Date(v.ends)-Date.now())/864e5));
- m.innerHTML=tabs+`<div class="ladder">${['Bronze','Silver','Gold','Elite'].map(d=>`<figure class="${d==v.div?'here':''}">${cup(d)}<figcaption>${d}</figcaption></figure>`).join('')}</div><h3>${v.div} division</h3><p><small>Season ${v.season}, ${days} days left. In divisions of 5 or more, the top fifth goes up and the bottom fifth goes down.</small></p>`+
+ m.innerHTML=tabs+`<div class="ladder">${['Bronze','Silver','Gold','Elite'].map(d=>`<figure class="${d==v.div?'here':''}">${cup(d)}<figcaption>${d}</figcaption></figure>`).join('')}</div><h3>${v.div} division</h3><p><small>Season ${v.season}, ${days} days left. The top 20% go up and the bottom 20% go down, at least one each way.${duel?` Ranked matches: ${+v.played||0} of ${+v.cap||10}. Play at least ${(+v.cap||10)/2} to move. Two count against the same player.`:''}</small></p>`+
   (v.rows.length?v.rows.map((r,k)=>`<div class="row"><span style="flex:1">${k+1}. ${r.mine?'<b>'+safe(r.name)+' (you)</b>':safe(r.name)}${duel?`<br><small>Played ${r.p}: ${r.w} won, ${r.d} drawn, ${r.l} lost, goal difference ${r.gd}</small>`:''}</span><b>${+r.pts} pts</b></div>`).join(''):`<p>${duel?'No results yet. Play a friend to get on the table.':'No full squads yet. Buy 15 players and save your team.'}</p>`)+
   `<h3>Your trophies</h3>`+(v.trophies.length?v.trophies.map(t=>`<div class="row">${cup(t.split(' ')[0])}<span style="flex:1">${safe(t)}</span></div>`).join(''):'<p>None yet.</p>')}
 let lobby,online={},pending,S,timer,key,found=[];
 const send=(to,type,data)=>lobby.send({type:'broadcast',event:'msg',payload:{to,from:me.id,type,data}});
-const team=()=>({name:me.username,squad,xi,plan:defaults()});
+const team=()=>{const d=side=='duel'?{squad,xi}:other;return{name:me.username,squad:d.squad,xi:d.xi,plan:defaults()}};
 const valid=t=>t&&t.xi.length==11&&t.squad.every(i=>P[i]);
 const safe=t=>String(t).replace(/[<>&"]/g,'');
 function connect(){lobby=db.channel('lobby',{config:{presence:{key:me.id}}});
@@ -421,10 +433,12 @@ function paint(){if(S)report_();if(tab!='1v1'||!S||!$('score'))return;const t=S.
 init();
 // ---- Music and match sounds. Put your files next to index.html; list your songs here ----
 const SONGS=['audio/song1.opus','audio/song2.opus','audio/song3.opus'];
-// optional: audio/goal.mp3, save.mp3, whistle.mp3, kick.mp3. A built-in sound plays if one is missing
-const clips={},music=new Audio();let song=0;music.volume=.35;
-for(const n of['goal','save','whistle','kick']){const a=new Audio('audio/'+n+'.mp3');a.oncanplaythrough=()=>clips[n]=a}
-const clip=n=>{if(!clips[n])return false;const a=clips[n].cloneNode();a.play().catch(()=>{});return true};
+// optional effects in audio/, listed below. Missing ones use the built-in sound or stay silent
+const SFX=['crowd','chant1','chant2','chant3','chant4','chant5','clap','goal','save','miss','card','kick','whistle','fulltime'];
+const clips={},music=new Audio();let song=0,bedNode;music.volume=.35;
+// decoded once after the first tap, so they also play reliably on phones
+const loadClips=()=>SFX.forEach(n=>fetch('audio/'+n+'.mp3').then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>ac.decodeAudioData(b)).then(b=>clips[n]=b).catch(()=>{}));
+function clip(n,vol=.8,loop=false){if(!clips[n])return false;const a=ac.createBufferSource(),g=ac.createGain();a.buffer=clips[n];a.loop=loop;g.gain.value=vol;a.connect(g);g.connect(ac.destination);a.start();return a}
 music.onended=()=>{music.src=SONGS[song=(song+1)%SONGS.length];music.play().catch(()=>{})};
 music.onerror=()=>{SONGS.splice(song,1);if(SONGS.length){song%=SONGS.length;music.src=SONGS[song]}};
 if(SONGS.length)music.src=SONGS[0];
@@ -432,21 +446,40 @@ let snd,lastKick,inMatch=false,step=0,nextNote=0;
 const mode=()=>localStorage.flfSound||'all';
 function audio(){if(snd)return snd;ac=ac||new AudioContext();
  const noise=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
- const crowd=ac.createGain();crowd.gain.value=0;const src=ac.createBufferSource(),lp=ac.createBiquadFilter();src.buffer=noise;src.loop=true;lp.type='bandpass';lp.frequency.value=550;lp.Q.value=.6;src.connect(lp);lp.connect(crowd);crowd.connect(ac.destination);src.start();
- return snd={noise,crowd}}
+ const crowd=ac.createGain();crowd.gain.value=0;const src=ac.createBufferSource(),lp=ac.createBiquadFilter();src.buffer=noise;src.loop=true;lp.type='bandpass';lp.frequency.value=420;lp.Q.value=2.5;
+ const swell=ac.createGain();swell.gain.value=1;swell.connect(crowd);src.connect(lp);lp.connect(swell);
+ const hi=ac.createBiquadFilter();hi.type='bandpass';hi.frequency.value=900;hi.Q.value=4;src.connect(hi);hi.connect(swell);
+ for(const[rate,depth]of[[.13,.35],[.37,.25],[2.9,.12]]){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=rate;g.gain.value=depth;o.connect(g);g.connect(swell.gain);o.start()}crowd.connect(ac.destination);src.start();
+ loadClips();return snd={noise,crowd}}
 function tone(f,at,len,vol,type='triangle',slide){const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,at);if(slide)o.frequency.exponentialRampToValueAtTime(slide,at+len);
  g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol,at+.01);g.gain.exponentialRampToValueAtTime(.001,at+len);o.connect(g);g.connect(ac.destination);o.start(at);o.stop(at+len+.05)}
 function hiss(at,len,vol,freq){const s=ac.createBufferSource(),g=ac.createGain(),b=ac.createBiquadFilter();s.buffer=audio().noise;b.type='bandpass';b.frequency.value=freq;
  g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol,at+Math.min(.15,len/4));g.gain.exponentialRampToValueAtTime(.001,at+len);s.connect(b);b.connect(g);g.connect(ac.destination);s.start(at,0,len)}
-const whistle=n=>{if(clip('whistle'))return;for(let k=0;k<n;k++){const t=ac.currentTime+k*.35;tone(2300,t,.28,.05,'square');tone(2360,t,.28,.04,'square')}};
+const whistle=n=>{if(n==3&&clip('fulltime')||clip('whistle'))return;for(let k=0;k<n;k++){const t=ac.currentTime+k*.35;tone(2300,t,.28,.05,'square');tone(2360,t,.28,.04,'square')}};
 function kickSound(i,moving){const k=S.ids.join()+S.play?.id+':'+i;if(k==lastKick||!moving)return;lastKick=k;if(!snd||mode()=='off'||clip('kick'))return;tone(150,ac.currentTime,.09,.12,'sine',60)}
 function matchSound(line){if(!snd||mode()=='off')return;const t=ac.currentTime;
- if(line.includes('GOAL'))clip('goal')||hiss(t,4,.5,800);else if(line.includes('saves the'))clip('save')||hiss(t,1.4,.25,450);else if(line.includes('RED CARD'))hiss(t,2,.25,250);
+ if(line.includes('GOAL')){if(!clip('goal',1)){applause(4);hiss(t,4,.5,800)}}
+ else if(/saves the|stops the shot/.test(line)){if(!clip('save')){applause(1.8);hiss(t,1.4,.25,450)}}
+ else if(/puts the |shoots .*wide/.test(line))clip('miss')||hiss(t,1.2,.18,350);
+ else if(line.includes(' CARD '))clip('card')||line.includes('RED')&&hiss(t,2,.25,250);
  if(/PENALTY|FREE KICK|RED CARD/.test(line))whistle(1);if(line.includes('Half time'))whistle(2);if(line.includes('Full time'))whistle(3)}
 const fx0=fx;fx=line=>{fx0(line);matchSound(line)};
+// one voice of the crowd: two detuned saws through an "oh" filter
+function voice(f,at,len,vol){const b=ac.createBiquadFilter(),g=ac.createGain();b.type='bandpass';b.frequency.value=600;b.Q.value=2;
+ g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol,at+.08);g.gain.setValueAtTime(vol,at+len*.7);g.gain.linearRampToValueAtTime(0,at+len);b.connect(g);g.connect(ac.destination);
+ for(const d of[-18,0,15]){const o=ac.createOscillator();o.type='sawtooth';o.frequency.value=f;o.detune.value=d+Math.random()*10;o.connect(b);o.start(at);o.stop(at+len)}}
+// many hands, never quite together
+const clapAt=(at,vol,hands=14)=>{for(let k=0;k<hands;k++)hiss(at+Math.random()*.05,.06,vol,900+Math.random()*1600)};
+function applause(sec){if(clip('clap'))return;const t=ac.currentTime;for(let k=0;k<sec*45;k++)hiss(t+Math.random()*sec,.05,.05*(1-k/(sec*90)),900+Math.random()*2000)}
+function chant(){const own=['chant1','chant2','chant3','chant4','chant5'].filter(n=>clips[n]);if(own.length)return clip(own[Math.random()*own.length|0]);const t=ac.currentTime+.1;
+ if(Math.random()<.5)for(let r=0;r<2;r++)for(const at of[0,.5,1,1.25,1.5,2,2.25,2.5,2.75,3.25,3.5])clapAt(t+r*4+at,.09);
+ else for(let r=0;r<3;r++)[[196,0,.45],[196,.5,.45],[262,1,.7],[220,1.8,.45],[196,2.3,.8]].forEach(([f,at,len])=>{voice(f,t+r*3.4+at,len,.05);clapAt(t+r*3.4+at,.04,6)})}
+let nextChant=0;
 setInterval(()=>{if(!snd)return;const playing=!!(S&&!S.done);
  if(playing!=inMatch){inMatch=playing;if(playing&&mode()!='off')whistle(1)}
- snd.crowd.gain.setTargetAtTime(playing&&mode()!='off'?.07:0,ac.currentTime,.5);
+ const on=playing&&mode()!='off',bed=clips.crowd;snd.crowd.gain.setTargetAtTime(on&&!bed?.09:0,ac.currentTime,.5);
+ if(on&&bed&&!bedNode)bedNode=clip('crowd',.4,true);if(!on&&bedNode){bedNode.stop();bedNode=null}
+ if(on&&ac.currentTime>nextChant){if(nextChant)chant();nextChant=ac.currentTime+18+Math.random()*20}if(!on)nextChant=0;
  if(playing||mode()!='all')music.pause();else if(music.paused&&SONGS.length)music.play().catch(()=>{})},300);
 const soundBtn=document.createElement('button'),label=()=>soundBtn.textContent={all:'🔊 Music + sound',sfx:'🔉 Sound only',off:'🔇 Muted'}[mode()];
 soundBtn.style.cssText='position:fixed;right:8px;bottom:calc(70px + env(safe-area-inset-bottom,0px));z-index:20;font-size:12px;padding:6px 10px;width:auto';
