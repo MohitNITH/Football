@@ -82,6 +82,10 @@ body.fit{height:calc(100vh - var(--nav));height:calc(100dvh - var(--nav));paddin
 .stat{width:100%;display:grid;grid-template-columns:1fr auto;text-align:left;font-size:.85rem}.stat small{display:block;font-size:.65rem;color:#aaa}.stat i{grid-column:1/-1;height:4px;background:#22c55e}
 .ladder{display:flex;justify-content:space-around;margin:10px 0}.ladder figure{margin:0;text-align:center;font-size:.7rem;opacity:.4;filter:grayscale(.6)}.ladder .here{opacity:1;filter:none;transform:scale(1.2)}.cup{width:52px;height:56px;display:block;margin:auto}.row .cup{width:30px;height:32px;margin:0}
 #km .goal.keep{grid-template-rows:1fr}#tell{text-align:center}
+#km{overflow-y:auto}#km .stage{position:relative;width:100%;max-width:420px;flex:none}#km .stage canvas{display:block;width:100%;border-radius:8px}
+#km .stage .goal{position:absolute;left:16%;top:23%;width:68%;height:33%;max-width:none;min-height:0;margin:0;padding:0;border:0;background:none;gap:2px}
+#km .stage .goal button{background:#0003;border:1px dashed #fff8;min-height:0;height:100%;margin:0;padding:0;box-shadow:none}
+#km select{max-width:420px;width:100%}
 </style></head><body><main id="main">Loading…</main><nav id="nav"></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
@@ -174,7 +178,7 @@ async function init(){
  db=supabase.createClient(URL_,KEY);
  const {data:{session}}=await db.auth.getSession();
  if(!session)return $('main').innerHTML='<h1>Five Leagues Fantasy</h1><p><input id="u" placeholder="Username" autocapitalize="off"></p><p><input id="p" type="password" placeholder="Password (6+)"></p><button onclick="auth(\'signInWithPassword\')">Log in</button> <button onclick="auth(\'signUp\')">Create account</button>';
- await loadBudget();
+ await loadBudget();await loadTraining();
  const [a,b]=await Promise.all([db.from('players').select('*'),db.from('profiles').select('*').eq('id',session.user.id).single()]);
  if(a.error||b.error){const e=a.error||b.error;$('main').textContent='Could not load: '+(e.code||'')+' '+e.message+' (server: '+URL_+') ';const o=document.createElement('button');o.textContent='Log out and retry';o.onclick=async()=>{await db.auth.signOut({scope:'local'});location.reload()};$('main').append(o);return}
  a.data.forEach(p=>P[p.id]=p);me=b.data;squad=me.squad;xi=me.xi;form=me.formation;other={squad:me.fsquad||[],xi:me.fxi||[],form:me.fform||'4-3-3'};connect();draw()}
@@ -187,6 +191,29 @@ const chip=i=>`<button class="chip ${P[i].pos} ${sel===i?'on':''}" onclick="tap(
 function modal(html){$('modal')?.remove();const d=document.createElement('div');d.id='modal';d.innerHTML=`<div>${html}<button onclick="$('modal').remove()">Close</button></div>`;d.onclick=e=>{if(e.target==d)d.remove()};document.body.append(d)}
 function preset(){const p=defaults();modal('<h3>Starting tactics</h3><p><small>Every match kicks off with these.</small></p>'+Object.keys(TAC).map(k=>`<p>${TAC[k][0]}</p><div class="seg">${TAC[k].slice(1).map((n,v)=>`<button class="${(p[k]??1)==v?'on':''}" onclick="setDefault('${k}',${v})">${n}</button>`).join('')}</div>`).join(''))}
 function setDefault(k,v){try{localStorage.flfPlan=JSON.stringify({...defaults(),[k]:v})}catch(e){return alert('This browser blocks saving.')}preset()}
+// ---- Set-piece takers and training (1v1 squad only) ----
+let training={points:0,levels:{}};
+const setup_=()=>{try{return JSON.parse(localStorage.flfSet)||{}}catch(e){return{}}};
+function setSet(k,v){const d=setup_();d[k]=+v;localStorage.flfSet=JSON.stringify(d)}
+function setPieces(){const d=setup_(),pick=(k,n)=>`<p>${n}</p><select onchange="setSet('${k}',this.value)"><option value="0">Best available</option>${xi.filter(i=>P[i].pos!='G').map(i=>`<option value="${i}" ${d[k]==i?'selected':''}>${safe(P[i].name)}</option>`).join('')}</select>`;
+ modal('<h3>Set pieces</h3>'+pick('pen','Penalties')+pick('fk','Free kicks')+pick('corner','Corners')+`<p>Corner routine</p><select onchange="setSet('routine',this.value)">${['Near post (to a forward)','Far post (to a defender)','Short (keep the ball)'].map((n,v)=>`<option value="${v}" ${(d.routine||0)==v?'selected':''}>${n}</option>`).join('')}</select>`)}
+async function loadTraining(){const {data}=await db.rpc('my_training');if(data)training=data}
+async function trainUI(i){await loadTraining();const names=P[i].pos=='G'?{0:'Reflexes',1:'Handling',2:'Passing',3:'Positioning',5:'Fitness'}:{0:'Finishing',1:'Creativity',2:'Passing',3:'Defending',5:'Fitness'};
+ modal(`<h3>Train ${safe(P[i].name)}</h3><p>${training.points} league points. Each level costs 3 and adds +2.</p>`+Object.entries(names).map(([k,n])=>{const l=training.levels[i]?.[k]||0;return`<p>${n} ${P[i].a[k]+l*2} (level ${l}/3) <button ${l>=3||training.points<3?'disabled':''} onclick="doTrain(${i},${k})">Train</button></p>`}).join(''))}
+async function doTrain(i,k){const {data,error}=await db.rpc('train',{pl:i,dr:k});if(error)return alert(error.message);training=data;trainUI(i)}
+// the attacking side now picks the taker and routine before a corner is taken
+function corner(t,n,x){const d=S.set[t],on=S.on[t],out=on.filter((i,j)=>S.role[t][j]!='G'),side=x<100?20:180;
+ const w=on.includes(d.corner)?d.corner:out.reduce((a,b)=>pow(t,b,2)>pow(t,a,2)?b:a);
+ S.km={id:++S.kid,kind:'cor',t,x:side,y:6,w,g:part(1-t,'G')[0],left:3,p:[null,null]};
+ if(S.cpu&&t==1)S.km.p[0]=[d.routine||0];
+ S.log.unshift(`${S.min}' CORNER to ${S.n[t]}`);play([...n,spot(t,side,2),at(t,w,side,6)])}
+function takeCorner(){const{t,w:tk,x:side,p}=S.km,o=1-t,r=p[0]?p[0][0]:S.set[t].routine||0,others=S.on[t].filter((i,j)=>S.role[t][j]!='G'&&i!=tk);S.km=null;
+ const group=others.filter(i=>P[i].pos==(r==1?'D':'F')),h=any(group.length&&Math.random()<.7?group:others),c=[at(t,tk,side,6)];
+ S.log.unshift(`${S.min}' ${P[tk].name} ${['crosses to the near post','crosses to the far post','plays it short'][r]||'crosses'}`);
+ if(r==2){const px=side<100?55:145;S.ball={t,p:h,x:px,y:65};play([...c,at(t,h,px,65)]);return}
+ c.push(at(t,h,r==0?(side<100?80:120):(side<100?125:75),30));
+ if(Math.random()<lim((r==0?.11:.10)+(pow(t,tk,2)-80)/250+(pow(t,h,r==1?3:0)-75)/400+lv(o,'line')*.03,.03,.28))return score(t,h,c);
+ const g=part(o,'G')[0];play([...c,at(o,g,100,16)]);give(o,100,250,g)}
 function card(i){const p=P[i],g=p.pos=='G',rows=g?[['Reflexes','stops shots'],['Handling','holds shots'],['Passing','finds team-mates'],['Positioning','covers the goal'],['Discipline','avoids fouls'],['Fitness','tires slower']]:[['Attacking','finishes chances'],['Creativity','beats a marker'],['Passing','completes passes'],['Defending','wins the ball'],['Discipline','avoids fouls'],['Fitness','tires slower']];
  modal(`<div class="pc ${tier(p.ovr)}" onclick="this.classList.toggle('flip')" role="button" tabindex="0" aria-label="Flip card"><div class="face"><b>${p.ovr}</b>${avatar(p.name,p.pos)}<h3>${p.name}</h3><small>${p.club}, ${p.pos}<br>Tap to flip</small></div><div class="face back">${rows.map(([n,d],j)=>`<div class="stat"><span>${n}<small>${d}</small></span><b>${p.a[j]}</b><i style="width:${p.a[j]}%"></i></div>`).join('')}</div></div>`)}
 function cup(d){const k=['Bronze','Silver','Gold','Elite'].indexOf(d),[c,dk]=[['#d08a4a','#7a4520'],['#dfe6ee','#76828f'],['#ffd54a','#a8740a'],['#c77dff','#5a1e99']][k]||['#888','#444'];
@@ -199,10 +226,10 @@ async function draw(){
  if(tab!='Team'&&tab!='Transfers'&&side!='duel')swap();
  $('nav').innerHTML=['Team','Transfers','1v1','Leagues'].map(t=>`<button class="${t==tab?'on':''}" onclick="tab='${t}';draw()">${t}</button>`).join('');
  const at=tab,m=$('main');document.body.className='t-'+at+(at=='Team'||(at=='1v1'&&S)?' fit':'');m.classList.toggle('enter',at!=lastTab);lastTab=at;
- if(at=='Team'){m.innerHTML=switcher()+`<div class="row"><b>${me.username}</b><select aria-label="Formation" onchange="setFormation(this.value)">${['4-3-3','4-4-2','3-5-2','3-4-3','4-5-1','5-3-2','5-4-1'].map(f=>`<option ${f==form?'selected':''}>${f}</option>`).join('')}</select><button onclick="save()">Save team</button><button onclick="preset()">Tactics</button></div>
+ if(at=='Team'){m.innerHTML=switcher()+`<div class="row"><b>${me.username}</b><select aria-label="Formation" onchange="setFormation(this.value)">${['4-3-3','4-4-2','3-5-2','3-4-3','4-5-1','5-3-2','5-4-1'].map(f=>`<option ${f==form?'selected':''}>${f}</option>`).join('')}</select><button onclick="save()">Save team</button><button onclick="preset()">Tactics</button>${side=='duel'?'<button onclick="setPieces()">Set pieces</button>':''}</div>
  <div class="pitch">${['F','M','D','G'].map(p=>`<div class="line">${xi.filter(i=>P[i].pos==p).map(chip).join('')}</div>`).join('')}</div>
  <div class="line">${squad.filter(i=>!xi.includes(i)).map(chip).join('')}</div>
- <div class="info">${sel!==null?`<button onclick="card(${sel})">View card</button> <b>${P[sel].name}</b>, ${P[sel].club}. ${(P[sel].pos=='G'?['Ref','Han','Pas','Pos','Dis','Fit']:['Att','Cre','Pas','Def','Dis','Fit']).map((l,j)=>l+' '+P[sel].a[j]).join(', ')}`:squad.length<15?'Buy 15 players in Transfers first.':'Bottom row is your bench. Tap a starter, then a sub in the same position.'}</div>`}
+ <div class="info">${sel!==null?`<button onclick="card(${sel})">View card</button>${side=='duel'?` <button onclick="trainUI(${sel})">Train</button>`:''} <b>${P[sel].name}</b>, ${P[sel].club}. ${(P[sel].pos=='G'?['Ref','Han','Pas','Pos','Dis','Fit']:['Att','Cre','Pas','Def','Dis','Fit']).map((l,j)=>l+' '+P[sel].a[j]).join(', ')}`:squad.length<15?'Buy 15 players in Transfers first.':'Bottom row is your bench. Tap a starter, then a sub in the same position.'}</div>`}
  else if(at=='Transfers'){m.innerHTML=switcher()+`<div class="top"><h3>${spent()>limit()?'Over budget by '+(spent()-limit())+': sell players, then save. ':(limit()-spent())+' points left,'} ${squad.length}/15 players</h3>${Object.keys(Q).map(p=>`<button class="${p==filter?'on':''}" onclick="filter='${p}';draw()">${{G:'GK',D:'DEF',M:'MID',F:'FWD'}[p]} ${squad.filter(i=>P[i].pos==p).length}/${Q[p]}</button> `).join('')}</div>
  ${Object.values(P).filter(p=>p.pos==filter).sort((a,b)=>b.ovr-a.ovr).map(p=>`<div class="row"><span class="buy" role="button" tabindex="0" title="View card" onclick="card(${p.id})"><span class="rt ${tier(p.ovr)}">${p.ovr}</span>${avatar(p.name,p.pos)}</span><span style="flex:1">${p.name}<br><small>${p.club}, costs ${p.price}</small></span><button onclick="buy(${p.id})">${squad.includes(p.id)?'Sell':'Buy'}</button></div>`).join('')}<p><button onclick="save()">Save team</button></p>`}
  else if(at=='1v1'){m.innerHTML=`<div id="find"><h3>Live match</h3><input id="q" placeholder="Search username"> <button onclick="find()">Search</button><div id="found"></div><p><button id="seek" onclick="quick()">Find random opponent</button> <button onclick="cpu()">Play the computer</button></p></div><div id="match" hidden><div id="score"></div><div class="mom" title="Momentum"><i></i></div><div id="booth"><figure id="c0"><svg viewBox="0 0 48 56" aria-hidden="true"><path d="M6 56q2-18 18-18t18 18z" fill="#b8323f"/><circle cx="24" cy="25" r="14" fill="#c98e66"/><path d="M9 19q4-15 19-12t12 12l5 3H9z" fill="#4a5240"/><circle cx="19" cy="24" r="2"/><circle cx="29" cy="24" r="2"/><ellipse class="mouth" cx="24" cy="35" rx="4" ry="1.2" fill="#411"/><path d="M13 33q5-7 11-3q6-4 11 3q-7 2-11-1q-4 3-11 1z" fill="#ddd"/><path d="M40 56V42" stroke="#aaa" stroke-width="2"/><rect x="36" y="33" width="8" height="12" rx="4" fill="#888"/></svg><figcaption>Joe</figcaption></figure><div id="now" aria-live="polite"></div><figure id="c1"><svg viewBox="0 0 48 56" aria-hidden="true"><path d="M6 56q2-18 18-18t18 18z" fill="#14808a"/><g fill="#2b1b14"><circle cx="13" cy="20" r="8"/><circle cx="19" cy="11" r="8"/><circle cx="30" cy="11" r="8"/><circle cx="36" cy="21" r="8"/></g><circle cx="24" cy="26" r="13" fill="#8d5a3b"/><g fill="none" stroke="#ffd54a" stroke-width="1.6"><circle cx="18" cy="25" r="5"/><circle cx="30" cy="25" r="5"/><path d="M23 25h2"/></g><circle cx="18" cy="25" r="1.6"/><circle cx="30" cy="25" r="1.6"/><ellipse class="mouth" cx="24" cy="34" rx="4" ry="1.5" fill="#3a0d12"/><path d="M10 27q0-23 28 0M10 27q1 10 11 10" fill="none" stroke="#e8e8e8" stroke-width="2"/><rect x="7" y="23" width="5" height="10" rx="2" fill="#e8e8e8"/><rect x="36" y="23" width="5" height="10" rx="2" fill="#e8e8e8"/></svg><figcaption>Nia</figcaption></figure></div><canvas id="pitch" width="400" height="560"></canvas><div id="tac"></div><div id="note"></div><div class="acts"><button onclick="sheet('plan')">Tactics</button><button onclick="sheet('ctl')">Subs</button><button onclick="sheet('log')">Events</button><button id="again" onclick="S=null;draw()" hidden>New match</button></div></div><div id="ctl" class="sheet" hidden></div><div id="plan" class="sheet" hidden></div><div id="log" class="sheet" hidden></div>`;key=null;seen=S?S.log.length:0;list();paint()}
@@ -217,7 +244,7 @@ async function leagues(m){const c=comp,{data:v,error}=await db.rpc('league_view'
   `<h3>Your trophies</h3>`+(v.trophies.length?v.trophies.map(t=>`<div class="row">${cup(t.split(' ')[0])}<span style="flex:1">${safe(t)}</span></div>`).join(''):'<p>None yet.</p>')}
 let lobby,online={},pending,S,timer,key,found=[];
 const send=(to,type,data)=>lobby.send({type:'broadcast',event:'msg',payload:{to,from:me.id,type,data}});
-const team=()=>{const d=side=='duel'?{squad,xi}:other;return{name:me.username,squad:d.squad,xi:d.xi,plan:defaults()}};
+const team=()=>{const d=side=='duel'?{squad,xi}:other;return{name:me.username,squad:d.squad,xi:d.xi,plan:defaults(),set:setup_(),train:training.levels}};
 const valid=t=>t&&t.xi.length==11&&t.squad.every(i=>P[i]);
 const safe=t=>String(t).replace(/[<>&"]/g,'');
 function connect(){lobby=db.channel('lobby',{config:{presence:{key:me.id}}});
@@ -254,11 +281,11 @@ function cpu(){if(!valid(team()))return alert('Build and save your team first.')
  for(let r=0;r<400;r++){const all=Object.values(P).sort(()=>Math.random()-.5),pick=(p,n)=>all.filter(q=>q.pos==p).slice(0,n).map(q=>q.id),c=[...pick('G',1),...pick('D',4),...pick('M',3),...pick('F',3)],gap=Math.abs(avg(c)-aim);if(gap<best){best=gap;xi2=c}}
  kickoff('cpu',{name:'CPU',squad:xi2,xi:xi2});S.log.unshift(edge?`Win streak ${w}: the computer fields a stronger side (+${edge} rating)`:'Kick off.');paint()}
 function kickoff(id,o){const T=[team(),o];pending=null;
- S={mid:crypto.randomUUID(),ids:[me.id,id],n:T.map(t=>safe(t.name)),on:T.map(t=>[...t.xi]),role:T.map(t=>t.xi.map(i=>P[i].pos)),bench:T.map(t=>t.squad.filter(i=>!t.xi.includes(i))),since:{},min:0,wait:0,used:[[],[]],plan:[planFrom(T[0].plan),planFrom(o.plan)],paid:[0,0],w:[{pos:0,shots:0,lost:0},{pos:0,shots:0,lost:0}],note:['',''],h:[20,20],tired:[0,0],fire:[0,0],cpu:id=='cpu',combo:0,pos:[{},{}],lg:null,st:[{sh:0,xg:0,pos:0},{sh:0,xg:0,pos:0}],ball:{t:0,p:T[0].xi[T[0].xi.length-4],x:100,y:140},kid:0,y:{},sc:[0,0],log:[],pid:0,play:null,last:null,};
+ S={set:[T[0].set||{},T[1].set||{}],tr:[T[0].train||{},T[1].train||{}],mid:crypto.randomUUID(),ids:[me.id,id],n:T.map(t=>safe(t.name)),on:T.map(t=>[...t.xi]),role:T.map(t=>t.xi.map(i=>P[i].pos)),bench:T.map(t=>t.squad.filter(i=>!t.xi.includes(i))),since:{},min:0,wait:0,used:[[],[]],plan:[planFrom(T[0].plan),planFrom(o.plan)],paid:[0,0],w:[{pos:0,shots:0,lost:0},{pos:0,shots:0,lost:0}],note:['',''],h:[20,20],tired:[0,0],fire:[0,0],cpu:id=='cpu',combo:0,pos:[{},{}],lg:null,st:[{sh:0,xg:0,pos:0},{sh:0,xg:0,pos:0}],ball:{t:0,p:T[0].xi[T[0].xi.length-4],x:100,y:140},kid:0,y:{},sc:[0,0],log:[],pid:0,play:null,last:null,};
  tab='1v1';draw();clearInterval(timer);timer=setInterval(tick,TICK)}
 const fresh=(t,i)=>S.bench[t].includes(i)?100:Math.round(-(S.tired[t]-(S.tbase?.[t+'-'+i]||0))+100*(1-Math.max(0,S.min-Math.max(45,S.since[t+'-'+i]||0))*(110-P[i].a[5])/4000));
 const push=()=>{if(!S.cpu)send(S.ids[1],'state',S);paint()};
-const pow=(t,i,k)=>P[i].a[k]*fresh(t,i)/100,any=a=>a[Math.random()*a.length|0];
+const boost=(t,i,k)=>Math.min(3,+S.tr?.[t]?.[i]?.[k]||0),pow=(t,i,k)=>(P[i].a[k]+2*boost(t,i,k))*fresh(t,i)/100,any=a=>a[Math.random()*a.length|0];
 const part=(t,p)=>{const l=S.on[t].filter((_,j)=>S.role[t][j]==p);return l.length?l:S.on[t].filter((_,j)=>S.role[t][j]!='G')};
 const at=(t,p,x,y)=>{if(P[p].pos=='G'&&y<140)y=280-y;S.pos[t][p]=[x,y];return{t,p,run:[x,y],s:snap()}},spot=(a,x,y)=>({a,x,y,s:snap()});
 const play=n=>{S.play={id:++S.pid,nodes:n}};
@@ -266,7 +293,7 @@ const rnd=(a,b)=>a+Math.random()*(b-a),lim=(v,a,b)=>Math.max(a,Math.min(b,v));
 const hype=(t,n)=>S.h[t]=Math.min(100,S.h[t]+n*(S.min>=80?2:1));
 const give=(t,x=100,y=140,p)=>{S.combo=0;S.ball={t,p:p??any(part(t,y>200?'D':'M')),x,y}};
 function setPiece(kind,t,x,y){S.next={kind,t,x,y};S.wait=1;S.log.unshift(`${S.min}' ${kind=='pen'?'PENALTY':'FREE KICK'} to ${S.n[t]}`)}
-function moment_({kind,t,x,y}){const o=1-t,w=S.on[t].includes(S.ball.p)&&kind=='fk'?S.ball.p:part(t,'F').reduce((a,b)=>P[b].a[0]>P[a].a[0]?b:a),g=part(o,'G')[0];
+function moment_({kind,t,x,y}){const o=1-t,w=S.on[t].includes(S.set[t][kind])?S.set[t][kind]:S.on[t].includes(S.ball.p)&&kind=='fk'?S.ball.p:part(t,'F').reduce((a,b)=>P[b].a[0]>P[a].a[0]?b:a),g=part(o,'G')[0];
  S.km={id:++S.kid,kind,t,x,y,w,g,left:3,p:[null,null],sweet:zoneFor(pow(t,w,0),kind=='pen'?.08:-.03),spd:speedFor(pow(t,w,0)),ks:zoneFor(P[g].ovr*fresh(o,g)/100,kind=='pen'?-.01:.05),kspd:lim(300+(P[g].ovr*fresh(o,g)/100-80)*14,220,450)};
  if(S.cpu)S.km.p[t==1?0:1]=t==1?[Math.random()*6|0,lim(rnd(.45,.95)+(pow(t,w,0)-78)/60,0,1)]:[Math.random()*3|0,0];
  play([spot(t,x,y),spot(t,x,y)])}
@@ -281,8 +308,7 @@ function shoot(n){const {t,p,x,y}=S.ball,o=1-t,g=part(o,'G')[0],fire=S.fire[t];S
  if(Math.random()<q)return score(t,p,n);
  const r=Math.random();
  if(r<.45){hype(o,10);S.log.unshift(`${S.min}' ${P[g].name} stops the shot from ${P[p].name}`);
-  if(Math.random()<.3){const h=any(part(t,Math.random()<.4?'D':'F')),c=[...n,spot(t,x<100?20:180,2),at(t,h,100,34)];S.log.unshift(`${S.min}' CORNER to ${S.n[t]}`);
-   if(Math.random()<(.11+lv(o,'line')*.03))return score(t,h,c);play([...c,at(o,g,100,16)])}else play([...n,at(o,g,100,16)])}
+  if(Math.random()<.3)return corner(t,n,x);play([...n,at(o,g,100,16)])}
  else{play([...n,spot(t,x<100?55:145,0)]);S.log.unshift(`${S.min}' ${P[p].name} shoots ${y>90?'from distance, wide':'wide'}`)}
  give(o,100,250,g)}
 const TICK=120000/45;
@@ -339,6 +365,7 @@ function action(n){let{t,p,x,y}=S.ball;const o=1-t;if(!S.on[t].includes(p)){p=an
  if(++S.combo==6){hype(t,12);S.log.unshift(`${S.min}' ${S.n[t]} string 6 passes together`)}return false}
 function tick(){if(S.wait){S.wait--;return push()}
  if(S.km){const k=S.km;
+  if(k.kind=='cor'){if(!k.p[0]&&--k.left>0)return push();takeCorner();return after()}
   if(!k.stage){if(!(k.p[0]&&k.p[1])&&--k.left>0)return push();k.p[0]=k.p[0]||[Math.random()*6|0,.4];k.p[1]=k.p[1]||[Math.random()*3|0,0];
    // right side guessed: the keeper now has to time the dive
    if(k.p[1][0]==k.p[0][0]%3){k.stage=2;k.left=3;if(S.cpu&&k.t==0)k.dive=lim(rnd(.2,.9)+(pow(1,k.g,0)-78)/60,0,1);return push()}}
@@ -364,19 +391,45 @@ function resolve(){const {kind,t,x,y,w,g,p,dive}=S.km,o=1-t,[z,acc]=p[0]||[Math.
  give(o,100,250,g)}
 // timing bar for takers and keepers: more ability = wider zone and slower marker
 const zoneFor=(a,adj)=>lim(.2+(a-70)/90+adj,.16,.6)*.7,speedFor=a=>lim(130+(a-70)*4,110,250);
-function choose(t,id,role,v){const k=S.km;if(!k||k.id!=id||(role?t==k.t:t!=k.t))return;
+function choose(t,id,role,v){const k=S.km;if(!k||k.id!=id)return;
+ if(role==3){const j=S.on[t].indexOf(v);if(t!=k.t||k.p[0]||j<0||S.role[t][j]=='G'||(k.ver||0)>=4)return;k.w=v;k.ver=(k.ver||0)+1;k.left=3;
+  if(k.kind!='cor'){k.sweet=zoneFor(pow(t,v,0),k.kind=='pen'?.08:-.03);k.spd=speedFor(pow(t,v,0))}return push()}
+ if(role?t==k.t:t!=k.t)return;
  if(role==2){if(k.stage&&k.dive==null)k.dive=lim(+v||0,0,1)}else if(!k.stage)k.p[role]=v}
 // runs a marker across the bar in element e; returns a function giving the accuracy of a tap now
 function timer_(e,sweet,spd){e.innerHTML=`<div class="bar"><i style="left:${50-sweet*50}%;width:${sweet*100}%"></i><b></b></div>`;
  let x=0,stop=false;const mark=e.querySelector('b');(function run(n){if(stop||!mark.isConnected)return;x=(Math.sin(n/spd)+1)/2;mark.style.left=x*97+'%';requestAnimationFrame(run)})(0);
  return()=>{stop=true;const off=Math.abs(x-.5);return off<=sweet/2?1:Math.max(0,1-(off-sweet/2)*3)}}
+// animated stadium behind every set piece
+function scene_(c,k,mine){const g=c.getContext('2d'),us=k.t==mine?'#2477e8':'#e8344e',them=k.t==mine?'#e8344e':'#2477e8';
+ const man=(x,y,col,h=1,arms=0)=>{g.fillStyle='#0004';g.fillRect(x-7*h,y,14*h,3);g.fillStyle='#222';g.fillRect(x-5*h,y-10*h,3*h,10*h);g.fillRect(x+2*h,y-10*h,3*h,10*h);
+  g.fillStyle=col;g.fillRect(x-6*h,y-24*h,12*h,15*h);g.fillRect(x-(10+arms)*h,y-23*h,4*h,(12-arms/2)*h);g.fillRect(x+(6+arms)*h,y-23*h,4*h,(12-arms/2)*h);g.fillStyle='#f1c9a5';g.beginPath();g.arc(x,y-29*h,5*h,0,7);g.fill()};
+ (function frame(n=0){if(n&&!c.isConnected)return;const w=n/300;g.fillStyle='#0b1230';g.fillRect(0,0,320,200);
+  for(let r=0;r<5;r++)for(let i=0;i<46;i++){g.fillStyle=['#ffd54a','#e8344e','#2477e8','#ddd','#6b7699'][(i*7+r*3)%5];g.fillRect(i*7+(r%2)*3,14+r*9+Math.sin(w*2+i*1.7+r)*1.6,4,5)}
+  for(const x of[14,306]){g.fillStyle='#fff';g.fillRect(x-9,3,18,6);g.fillStyle='#ffffff18';g.beginPath();g.arc(x,6,26+Math.sin(w)*3,0,7);g.fill()}
+  g.fillStyle='#ffd54a';g.fillRect(0,60,320,8);for(let y=68;y<200;y+=22){g.fillStyle=(y/22|0)%2?'#1f7a3a':'#248a42';g.fillRect(0,y,320,22)}
+  g.strokeStyle='#fff';g.lineWidth=1;g.strokeRect(20,112,280,70);
+  g.strokeStyle='#ffffff55';for(let x=52;x<=268;x+=12){g.beginPath();g.moveTo(x,46);g.lineTo(x,112);g.stroke()}for(let y=46;y<112;y+=11){g.beginPath();g.moveTo(52,y);g.lineTo(268,y);g.stroke()}
+  g.strokeStyle='#fff';g.lineWidth=4;g.strokeRect(52,46,216,66);
+  man(160+Math.sin(w*1.4)*(k.kind=='cor'?30:14),112,'#ffb000',1.2,4+Math.sin(w*3)*3);
+  let bx=160,by=176;
+  if(k.kind=='cor'){bx=14;by=186;man(28,188+Math.sin(w*3),us,1);for(let i=0;i<5;i++){const x=78+i*42+Math.sin(w*1.8+i*2)*14,y=138+(i%2)*18+Math.cos(w*2.3+i)*6;man(x,y,us,.9);man(x+11*Math.sin(w+i),y+7,them,.9)}}
+  else{if(k.kind=='fk'){by=184;for(let i=0;i<4;i++)man(124+i*17,148-Math.max(0,Math.sin(w*2.5+i*.4))*4,them,1)}man(136+Math.sin(w)*3,194-Math.abs(Math.sin(w*3))*3,us,1.15)}
+  g.fillStyle='#fff';g.beginPath();g.arc(bx,by,4,0,7);g.fill();requestAnimationFrame(frame)})()}
 function moment(me_){const k=S.km;let d=$('km');if(!k||S.done){d&&d.remove();return}
- const shoot=me_==k.t,pickIt=(role,v)=>me_?send(S.ids[0],'pick',[k.id,role,v]):choose(0,k.id,role,v);
- if(!d||d.dataset.id!=k.id){d&&d.remove();d=document.createElement('div');d.id='km';d.dataset.id=k.id;
-  d.innerHTML=`<h2>${k.kind=='pen'?'PENALTY!':'FREE KICK!'}</h2><p>${safe(P[k.w].name)} v ${safe(P[k.g].name)}</p><div class="goal ${shoot?'':'keep'}">${(shoot?['Top left','Top centre','Top right','Low left','Low centre','Low right']:['Left','Centre','Right']).map((n,z)=>`<button data-z="${z}" aria-label="${n}"><span>${n}</span></button>`).join('')}</div><div class="turf"></div><div id="tm" style="width:100%;max-width:420px"></div><small id="tell">${shoot?'Pick your spot while the marker is in the green':'Guess a side'}</small>`;
-  document.body.append(d);buzz([50,50,50]);beep(700,.2);
-  const tap=shoot?timer_(d.querySelector('#tm'),k.sweet,k.spd):null,btns=d.querySelectorAll('.goal button');
-  btns.forEach(b=>b.onclick=()=>{if(d.dataset.done)return;d.dataset.done=1;b.classList.add('on');pickIt(shoot?0:1,[+b.dataset.z,shoot?tap():0])})}
+ const shoot=me_==k.t,cor=k.kind=='cor',pickIt=(role,v)=>me_?send(S.ids[0],'pick',[k.id,role,v]):choose(0,k.id,role,v);
+ if(!d||d.dataset.id!=k.id){d&&d.remove();d=document.createElement('div');d.id='km';d.dataset.id=k.id;d.dataset.ver=0;
+  const names=shoot?['Top left','Top centre','Top right','Low left','Low centre','Low right']:['Left','Centre','Right'];
+  const takers=shoot?`<select id="tk" aria-label="Kick taker">${S.on[k.t].filter((i,j)=>S.role[k.t][j]!='G').map(i=>`<option value="${i}" ${i==k.w?'selected':''}>${safe(P[i].name)} · ${cor?'passing '+P[i].a[2]:'attacking '+P[i].a[0]}</option>`).join('')}</select>`:'';
+  d.innerHTML=`<h2>${cor?'CORNER':k.kind=='pen'?'PENALTY!':'FREE KICK!'}</h2><p id="vs"></p>${takers}<div class="stage"><canvas width="320" height="200"></canvas>${cor?'':`<div class="goal ${shoot?'':'keep'}">${names.map((n,z)=>`<button data-z="${z}" aria-label="${n}"><span>${n}</span></button>`).join('')}</div>`}</div>${cor&&shoot?`<div class="row">${['Near post','Far post','Short'].map((n,z)=>`<button data-z="${z}">${n}</button>`).join('')}</div>`:''}<div id="tm" style="width:100%;max-width:420px"></div><small id="tell">${cor?(shoot?'Choose the delivery':'Get ready to defend'):shoot?'Tap the goal while the marker is in the green':'Guess a side'}</small>`;
+  document.body.append(d);buzz([50,50,50]);beep(700,.2);scene_(d.querySelector('canvas'),k,me_);
+  if(shoot&&!cor)d.tap=timer_(d.querySelector('#tm'),k.sweet,k.spd);
+  const sel=d.querySelector('#tk');if(sel)sel.onchange=()=>pickIt(3,+sel.value);
+  const btns=d.querySelectorAll('button[data-z]');
+  btns.forEach(b=>b.onclick=()=>{if(d.dataset.done)return;d.dataset.done=1;b.classList.add('on');if(sel)sel.disabled=true;pickIt(shoot?0:1,[+b.dataset.z,d.tap?d.tap():0])})}
+ d.querySelector('#vs').textContent=`${P[k.w].name} v ${P[k.g].name}`;
+ // a new taker means a new zone and marker speed
+ if(shoot&&!cor&&!d.dataset.done&&d.dataset.ver!=(k.ver||0)){d.dataset.ver=k.ver;d.tap=timer_(d.querySelector('#tm'),k.sweet,k.spd)}
  if(k.stage&&!shoot&&!d.dataset.dive){d.dataset.dive=1;d.dataset.done=1;const e=d.querySelector('#tm'),tap=timer_(e,k.ks,k.kspd),b=document.createElement('button');b.textContent='Dive!';e.append(b);
   d.querySelector('#tell').textContent='Right side! Time your dive.';buzz(80);b.onclick=()=>{b.disabled=true;pickIt(2,tap())}}
  if(k.stage&&shoot)d.querySelector('#tell').textContent='The keeper guessed your side…'}
